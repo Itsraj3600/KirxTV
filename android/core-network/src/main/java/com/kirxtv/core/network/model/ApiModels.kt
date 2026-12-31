@@ -334,3 +334,40 @@ data class OfflineLicenseResponse(
 data class SyncTimeResponse(
     @SerialName("server_time") val serverTime: Long
 )
+
+// Milestone 5: Android TV QR Login & In-App Self-Updater
+@Serializable
+data class TvCodeRequest(
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_name") val deviceName: String = "Android TV"
+)
+
+@Serializable
+data class TvCodeResponse(
+    val code: String,
+    @SerialName("qr_payload") val qrPayload: String,
+    @SerialName("expires_in") val expiresIn: Int = 300
+)
+
+@Serializable
+data class TvPollResponse(
+    val status: String,
+    @SerialName("access_token") val accessToken: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null
+)
+
+@Serializable
+data class AppReleaseDto(
+    @SerialName("version_code") val versionCode: Int,
+    @SerialName("version_name") val versionName: String,
+    @SerialName("apk_url") val apkUrl: String,
+    val sha256: String,
+    val changelog: String = ""
+)
+
+@Serializable
+data class UpdateCheckResponse(
+    @SerialName("update_available") val updateAvailable: Boolean = false,
+    @SerialName("force_update") val forceUpdate: Boolean = false,
+    val latest: AppReleaseDto? = null
+)

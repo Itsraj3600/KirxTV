@@ -245,3 +245,88 @@ async def revoke_device(
     if cur.rowcount == 0:
         raise HTTPException(status_code=404, detail="Device session not found")
     return {"status": "revoked", "session_id": session_id}
+
+
+# Milestone 5: Android TV / Fire TV QR + 6-Digit Code Login
+import secrets
+import time
+from typing import Dict, Any
+
+_TV_CODES: Dict[str, Dict[str, Any]] = {}
+
+
+class TvCodeRequest(BaseModel):
+    device_id: str = Field(min_length=4, max_length=128)
+    device_name: str = Field(default="Android TV", max_length=80)
+
+
+class TvCodeApproveRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=6)
+
+
+@router.post("/tv-code")
+async def create_tv_code(body: TvCodeRequest):
+    """Generate a 6-digit TV login code + QR payload valid for 5 minutes."""
+    now = time.time()
+    # Prune expired codes
+    for k in [k for k, v in _TV_CODES.items() if v["expires_at"] <= now]:
+        _TV_CODES.pop(k, None)
+
+    code = f"{secrets.randbelow(900000) + 100000}"
+    _TV_CODES[code] = {
+        "device_id": body.device_id,
+        "device_name": body.device_name,
+        "status": "pending",
+        "expires_at": now + 300,
+        "tokens": None,
+    }
+    return {
+        "code": code,
+        "qr_payload": f"kirxtv://tv-login?code={code}",
+        "expires_in": 300,
+    }
+
+
+@router.post("/tv-code/approve")
+async def approve_tv_code(
+    body: TvCodeApproveRequest,
+    request: Request,
+    auth: AuthContext = Depends(require_auth),
+    db: Database = Depends(get_db),
+    settings: Settings = Depends(get_settings_dep),
+):
+    """Called by logged-in Phone app; enforces plan.allow_tv == true."""
+    entry = _TV_CODES.get(body.code)
+    if entry is None or entry["expires_at"] <= time.time():
+        raise HTTPException(status_code=404, detail="TV code invalid or expired")
+
+    plan = await get_user_active_plan(db, auth.user_id)
+    if not plan.allow_tv:
+        raise HTTPException(status_code=403, detail="PLAN_DEVICE_NOT_ALLOWED")
+
+    client_ip = request.client.host if request.client else ""
+    tokens = await _issue_session_tokens(
+        db=db,
+        settings=settings,
+        user_id=auth.user_id,
+        role=auth.role,
+        device_id=entry["device_id"],
+        device_name=entry["device_name"],
+        device_class="tv",
+        client_ip=client_ip,
+    )
+    entry["status"] = "approved"
+    entry["tokens"] = tokens
+    return {"status": "approved", "code": body.code}
+
+
+@router.get("/tv-code/{code}/poll")
+async def poll_tv_code(code: str):
+    entry = _TV_CODES.get(code)
+    if entry is None or entry["expires_at"] <= time.time():
+        raise HTTPException(status_code=404, detail="TV code invalid or expired")
+    if entry["status"] != "approved":
+        return {"status": "pending"}
+    tokens = entry["tokens"]
+    _TV_CODES.pop(code, None)  # One-time retrieval
+    return {"status": "approved", **tokens}

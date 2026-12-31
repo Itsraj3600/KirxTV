@@ -13,8 +13,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0.0-m3"
+        versionName = "1.0.0-m5"
         buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000\"")
+        buildConfigField("String", "OFFLINE_PUBLIC_KEY_B64", "\"\"")
     }
 
     buildTypes {
@@ -55,5 +56,6 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)
     implementation(libs.coil.compose)
+    implementation(libs.zxing.core)
     implementation(libs.kotlinx.coroutines.android)
 }

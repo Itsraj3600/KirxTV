@@ -1,7 +1,9 @@
 package com.kirxtv.app.ui.billing
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -10,11 +12,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import com.kirxtv.core.design.theme.KirxColors
 import com.kirxtv.core.design.theme.KirxSpacing
 import com.kirxtv.core.network.api.KirxApi
@@ -174,9 +180,25 @@ fun PlansCheckoutScreen(
                         }
 
                         ord.upi?.let { upi ->
+                            val qrBitmap = remember(upi.upiUri) { generateQrBitmap(upi.upiUri, 512) }
+                            qrBitmap?.let { bmp ->
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Dynamic UPI QR Code",
+                                    modifier = Modifier
+                                        .size(220.dp)
+                                        .align(Alignment.CenterHorizontally)
+                                        .background(androidx.compose.ui.graphics.Color.White, RoundedCornerShape(8.dp))
+                                        .padding(8.dp)
+                                )
+                            }
                             Button(
                                 onClick = {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upi.upiUri)))
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upi.upiUri)))
+                                    }.onFailure {
+                                        message = "No UPI app found. Scan the QR code or copy UPI ID."
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -248,3 +270,14 @@ fun PlansCheckoutScreen(
         }
     }
 }
+
+private fun generateQrBitmap(content: String, sizePx: Int): Bitmap? = runCatching {
+    val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, sizePx, sizePx)
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565)
+    for (x in 0 until sizePx) {
+        for (y in 0 until sizePx) {
+            bmp.setPixel(x, y, if (matrix.get(x, y)) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+        }
+    }
+    bmp
+}.getOrNull()

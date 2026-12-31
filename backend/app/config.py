@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development")
     app_host: str = Field(default="0.0.0.0")
     app_port: int = Field(default=8000)
+    cors_origins: str = Field(default="*")
 
     # SQLite (<= 1 GB hard cap: 230,000 * 4 KB ~= 920 MB)
     db_path: str = Field(default="./data/kirxtv.db")
@@ -79,6 +80,10 @@ class Settings(BaseSettings):
                 continue
             channels.append(int(raw))
         return channels
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
     def upi_alert_sender_list(self) -> List[str]:

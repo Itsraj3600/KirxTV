@@ -80,4 +80,17 @@ interface KirxApi {
 
     @POST("/api/downloads/sync-time")
     suspend fun syncServerTime(): SyncTimeResponse
+
+    // Milestone 5: TV QR Code Login & In-App Self-Updater
+    @POST("/api/auth/tv-code")
+    suspend fun createTvCode(@Body body: TvCodeRequest): TvCodeResponse
+
+    @GET("/api/auth/tv-code/{code}/poll")
+    suspend fun pollTvCode(@Path("code") code: String): TvPollResponse
+
+    @GET("/api/updates")
+    suspend fun checkUpdates(
+        @Query("platform") platform: String,
+        @Query("current_version_code") currentVersionCode: Int
+    ): UpdateCheckResponse
 }

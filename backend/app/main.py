@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 logger = logging.getLogger("kirxtv.main")
 
@@ -22,7 +25,7 @@ from app.media.telegram_source import TelegramByteStreamer
 from app.metadata.tmdb import TMDbClient
 from app.notifications.admin_bot import AdminTelegramBot
 from app.notifications.fcm import FCMNotifier
-from app.routes import admin, auth, billing, discovery, downloads, requests, stream
+from app.routes import admin, auth, billing, discovery, downloads, requests, stream, updates
 from app.security.offline_licenses import OfflineLicenseSigner
 from app.security.stream_tokens import ActiveStreamRegistry
 
@@ -119,8 +122,16 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
 
     app = FastAPI(
         title="KirxTV Backend",
-        version="1.0.0-m2",
+        version="1.0.0",
         lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
 
     @app.get("/health", tags=["system"])
@@ -133,7 +144,13 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(downloads.router)
     app.include_router(billing.router)
     app.include_router(requests.router)
+    app.include_router(updates.router)
     app.include_router(admin.router)
+
+    # Mount web-portal/ static files when present (index.html + admin.html)
+    portal_dir = Path(__file__).resolve().parents[2] / "web-portal"
+    if portal_dir.is_dir():
+        app.mount("/", StaticFiles(directory=str(portal_dir), html=True), name="web-portal")
 
     return app
 

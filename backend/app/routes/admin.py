@@ -226,3 +226,38 @@ async def admin_create_campaign(
     )
     await db.conn.commit()
     return {"id": cur.lastrowid, "title": body.title}
+
+
+class CreateReleaseRequest(BaseModel):
+    platform: Literal["android_mobile", "android_tv", "desktop"]
+    version_code: int = Field(gt=0)
+    version_name: str = Field(min_length=1, max_length=32)
+    apk_url: str = Field(min_length=1, max_length=512)
+    sha256: str = Field(min_length=64, max_length=64)
+    min_supported_code: int = Field(default=1, ge=1)
+    changelog: str = ""
+
+
+@router.post("/releases")
+async def admin_create_release(
+    body: CreateReleaseRequest,
+    _admin: AuthContext = Depends(require_admin),
+    db: Database = Depends(get_db),
+):
+    cur = await db.conn.execute(
+        """
+        INSERT INTO app_releases (platform, version_code, version_name, apk_url, sha256, min_supported_code, changelog)
+        VALUES (?, ?, ?, ?, ?, ?, ?);
+        """,
+        (
+            body.platform,
+            body.version_code,
+            body.version_name,
+            body.apk_url,
+            body.sha256.lower(),
+            body.min_supported_code,
+            body.changelog,
+        ),
+    )
+    await db.conn.commit()
+    return {"id": cur.lastrowid, "platform": body.platform, "version_code": body.version_code}

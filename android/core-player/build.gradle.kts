@@ -34,6 +34,7 @@ dependencies {
     implementation(libs.compose.material.icons)
 
     implementation(libs.androidx.security.crypto)
+    implementation(libs.tink.android)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.datasource.okhttp)

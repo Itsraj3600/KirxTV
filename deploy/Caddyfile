@@ -1,0 +1,23 @@
+{
+    email {$ADMIN_EMAIL}
+}
+
+{$KIRXTV_DOMAIN} {
+    encode zstd gzip
+
+    # Backend API & Streaming (flush_interval -1 for zero-buffering HTTP 206 streaming)
+    handle /api/* {
+        reverse_proxy kirxtv-backend:8000 {
+            flush_interval -1
+        }
+    }
+    handle /health {
+        reverse_proxy kirxtv-backend:8000
+    }
+
+    # Static Web Portal (Landing + APK Downloads + Admin Dashboard)
+    handle {
+        root * /srv/web-portal
+        file_server
+    }
+}

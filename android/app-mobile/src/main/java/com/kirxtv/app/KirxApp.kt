@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.kirxtv.app.ui.auth.AuthScreen
 import com.kirxtv.app.ui.auth.TasteOnboardingScreen
 import com.kirxtv.app.ui.billing.PlansCheckoutScreen
@@ -29,6 +30,7 @@ import com.kirxtv.core.network.model.AuthorizeStreamRequest
 import com.kirxtv.core.network.model.MediaFileDto
 import com.kirxtv.core.network.model.SaveProgressRequest
 import com.kirxtv.core.network.model.TitleDetailResponse
+import com.kirxtv.core.player.offline.OfflineLicenseGuard
 import com.kirxtv.core.player.ui.KirxPlayerScreen
 import kotlinx.coroutines.launch
 
@@ -44,8 +46,20 @@ fun KirxApp(
     onEnterPip: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var isAuthenticated by remember { mutableStateOf(!tokenStore.accessToken.isNullOrBlank()) }
     var needsOnboarding by remember { mutableStateOf(false) }
+
+    // Sync authoritative server UTC time on app launch for anti-clock-rollback guard
+    LaunchedEffect(isAuthenticated) {
+        if (isAuthenticated) {
+            runCatching {
+                val res = api.syncServerTime()
+                OfflineLicenseGuard(context, BuildConfig.OFFLINE_PUBLIC_KEY_B64)
+                    .recordOnlineTimeSync(res.serverTime)
+            }
+        }
+    }
     var activeTab by remember { mutableStateOf(MainTab.Home) }
     var selectedTitleId by remember { mutableStateOf<Int?>(null) }
 
@@ -187,7 +201,7 @@ fun KirxApp(
             when (activeTab) {
                 MainTab.Home -> HomeScreen(api = api, onTitleClick = { selectedTitleId = it })
                 MainTab.Search -> SearchAndRequestScreen(api = api, onTitleClick = { selectedTitleId = it })
-                MainTab.Downloads -> DownloadsScreen()
+                MainTab.Downloads -> DownloadsScreen(tokenStore = tokenStore)
                 MainTab.Plans -> PlansCheckoutScreen(api = api, tokenStore = tokenStore)
                 MainTab.Settings -> Column(
                     modifier = Modifier

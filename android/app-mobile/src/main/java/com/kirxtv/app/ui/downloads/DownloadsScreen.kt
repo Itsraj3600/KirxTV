@@ -15,8 +15,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.kirxtv.app.BuildConfig
 import com.kirxtv.core.design.theme.KirxColors
 import com.kirxtv.core.design.theme.KirxSpacing
+import com.kirxtv.core.network.auth.TokenStore
 import com.kirxtv.core.network.model.OfflineLicenseResponse
 import com.kirxtv.core.player.offline.OfflineAccessState
 import com.kirxtv.core.player.offline.OfflineLicenseGuard
@@ -29,10 +31,12 @@ data class DownloadedItemUi(
 
 @Composable
 fun DownloadsScreen(
+    tokenStore: TokenStore,
     items: List<DownloadedItemUi> = emptyList()
 ) {
     val context = LocalContext.current
-    val guard = remember { OfflineLicenseGuard(context) }
+    val guard = remember { OfflineLicenseGuard(context, BuildConfig.OFFLINE_PUBLIC_KEY_B64) }
+    val deviceId = remember { tokenStore.getOrCreateDeviceId() }
 
     Column(
         modifier = Modifier
@@ -57,7 +61,11 @@ fun DownloadsScreen(
 
         LazyColumn(verticalArrangement = Arrangement.spacedBy(KirxSpacing.Unit)) {
             items(items) { item ->
-                val state = guard.evaluateLicense(item.license)
+                val state = guard.evaluateLicense(
+                    licensePayloadB64 = item.license.licensePayloadB64,
+                    signatureB64 = item.license.signatureB64,
+                    expectedDeviceId = deviceId
+                )
                 Surface(
                     color = KirxColors.SurfaceCard,
                     shape = RoundedCornerShape(KirxSpacing.Unit),
