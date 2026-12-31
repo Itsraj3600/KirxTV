@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KirxTV — Private AMOLED Media Experience</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Outfit:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas: #000000;
+      --card: #0B0B0F;
+      --sheet: #14141B;
+      --elevated: #1E1E28;
+      --accent: #E50914;
+      --success: #22C55E;
+      --border: rgba(255, 255, 255, 0.08);
+      --text-primary: #FFFFFF;
+      --text-secondary: rgba(255, 255, 255, 0.68);
+      --text-muted: rgba(255, 255, 255, 0.42);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.16), var(--canvas) 55%);
+      color: var(--text-primary);
+      font-family: 'Inter', system-ui, sans-serif;
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 64px; }
+    .brand { font-family: 'Outfit', sans-serif; font-size: 24px; font-weight: 700; color: var(--accent); letter-spacing: -0.02em; }
+    .nav-link { color: var(--text-secondary); text-decoration: none; font-size: 14px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; }
+    .nav-link:hover { background: var(--elevated); color: var(--text-primary); }
+    .hero { text-align: center; padding: 48px 0; }
+    h1 { font-family: 'Outfit', sans-serif; font-size: 48px; font-weight: 700; line-height: 1.1; margin-bottom: 16px; }
+    .subtitle { color: var(--text-secondary); font-size: 16px; max-width: 560px; margin: 0 auto 32px; }
+    .cta-row { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+    .btn-primary {
+      background: var(--accent); color: #fff; text-decoration: none; font-weight: 600;
+      padding: 16px 32px; border-radius: 8px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px;
+    }
+    .btn-secondary {
+      background: var(--sheet); color: var(--text-primary); text-decoration: none; font-weight: 500;
+      padding: 16px 24px; border-radius: 8px; border: 1px solid var(--border); font-size: 15px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 64px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
+    .card h3 { font-family: 'Outfit', sans-serif; font-size: 18px; margin-bottom: 8px; }
+    .card p { color: var(--text-secondary); font-size: 14px; }
+    footer { text-align: center; margin-top: 80px; color: var(--text-muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">KirxTV</div>
+      <a class="nav-link" href="/admin.html">Admin Dashboard</a>
+    </header>
+
+    <section class="hero">
+      <h1>Pure AMOLED Cinema.<br />Built for Speed.</h1>
+      <p class="subtitle">
+        Private self-hosted native Android player with instant FTS5 search, 4K HDR playback,
+        and AES-256 encrypted offline downloads.
+      </p>
+      <div class="cta-row">
+        <a class="btn-primary" href="/releases/kirxtv-mobile-latest.apk">Download Android APK</a>
+        <a class="btn-secondary" href="/releases/kirxtv-tv-latest.apk">Android TV / Fire TV (v2)</a>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>True #000000 AMOLED</h3>
+        <p>8-point spatial grid with optional Ambient Light Mode powered by Android Palette.</p>
+      </div>
+      <div class="card">
+        <h3>Instant Seeking</h3>
+        <p>Multi-client HTTP 206 byte streaming with seamless in-player quality switching.</p>
+      </div>
+      <div class="card">
+        <h3>Encrypted Offline</h3>
+        <p>AES-256 local storage protected by Ed25519 signed licenses and anti-clock-tamper guards.</p>
+      </div>
+    </section>
+
+    <footer>KirxTV Private Deployment &middot; com.kirxtv.app</footer>
+  </div>
+</body>
+</html>

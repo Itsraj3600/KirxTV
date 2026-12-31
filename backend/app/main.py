@@ -22,7 +22,8 @@ from app.media.telegram_source import TelegramByteStreamer
 from app.metadata.tmdb import TMDbClient
 from app.notifications.admin_bot import AdminTelegramBot
 from app.notifications.fcm import FCMNotifier
-from app.routes import admin, auth, billing, discovery, requests, stream
+from app.routes import admin, auth, billing, discovery, downloads, requests, stream
+from app.security.offline_licenses import OfflineLicenseSigner
 from app.security.stream_tokens import ActiveStreamRegistry
 
 
@@ -56,6 +57,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         stream_registry = ActiveStreamRegistry(
             active_window_seconds=cfg.stream_active_window_seconds
         )
+        offline_signer = OfflineLicenseSigner(cfg.ed25519_private_key_b64)
         geoip = GeoIPResolver(mmdb_path=cfg.geoip_mmdb_path)
         billing_svc = BillingService(db=db, settings=cfg)
         fcm = FCMNotifier(credentials_path=cfg.firebase_credentials_path)
@@ -93,6 +95,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         app.state.tmdb = tmdb
         app.state.indexer = indexer
         app.state.stream_registry = stream_registry
+        app.state.offline_signer = offline_signer
         app.state.geoip = geoip
         app.state.billing = billing_svc
         app.state.fcm = fcm
@@ -127,6 +130,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(discovery.router)
     app.include_router(stream.router)
+    app.include_router(downloads.router)
     app.include_router(billing.router)
     app.include_router(requests.router)
     app.include_router(admin.router)

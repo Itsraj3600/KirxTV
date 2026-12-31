@@ -133,6 +133,27 @@ class CreateCampaignRequest(BaseModel):
     priority: int = 0
 
 
+@router.get("/orders")
+async def admin_list_orders(
+    status_filter: str = "pending",
+    _admin: AuthContext = Depends(require_admin),
+    db: Database = Depends(get_db),
+):
+    cur = await db.conn.execute(
+        """
+        SELECT o.order_code, o.method, o.currency, o.unique_amount_minor,
+               o.utr_or_ref, o.status, o.created_at, o.expires_at, u.email
+        FROM orders o
+        JOIN users u ON u.id = o.user_id
+        WHERE o.status = ?
+        ORDER BY o.created_at DESC
+        LIMIT 50;
+        """,
+        (status_filter,),
+    )
+    return {"orders": [dict(r) for r in await cur.fetchall()]}
+
+
 @router.post("/orders/{order_code}/approve")
 async def admin_approve_order(
     order_code: str,

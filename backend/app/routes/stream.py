@@ -141,6 +141,7 @@ async def authorize_stream(
         "expires_in": settings.stream_token_ttl_seconds,
         "mime_type": mf["mime_type"],
         "file_size": mf["file_size"],
+        "allow_external_display": plan.allow_external_display,
     }
 
 

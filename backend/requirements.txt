@@ -6,6 +6,7 @@ aiosqlite>=0.20.0,<1.0.0
 aiohttp>=3.10.0,<4.0.0
 PyJWT>=2.9.0,<3.0.0
 argon2-cffi>=23.1.0,<25.0.0
+cryptography>=43.0.0,<46.0.0
 python-multipart>=0.0.12,<1.0.0
 # Telegram multi-client ByteStreamer (optional at runtime if using LocalMediaSource in tests)
 pyrofork>=2.3.45

@@ -42,11 +42,42 @@ interface KirxApi {
     suspend fun getUpcoming(): UpcomingResponse
 
     @POST("/api/upcoming/{tmdbId}/remind")
-    suspend fun setReminder(@Path("tmdbId") tmdbId: Int): Map<String, String>
+    suspend fun setReminder(@Path("tmdbId") tmdbId: Int): ReminderResponse
 
     @GET("/api/requests/tmdb-search")
     suspend fun searchTmdb(@Query("q") query: String): TmdbSearchResponse
 
     @POST("/api/requests")
-    suspend fun createRequest(@Body body: CreateMovieRequest): Map<String, String>
+    suspend fun createRequest(@Body body: CreateMovieRequest): MovieRequestResponse
+
+    // Milestone 4: Billing & Offline Downloads
+    @GET("/api/plans")
+    suspend fun getPlans(): PlansResponse
+
+    @POST("/api/trials/activate")
+    suspend fun activateTrial(@Body body: TrialActivateRequest): Map<String, String>
+
+    @POST("/api/promos/validate")
+    suspend fun validatePromo(@Body body: PromoValidateRequest): PromoValidateResponse
+
+    @POST("/api/orders")
+    suspend fun createOrder(@Body body: CreateOrderRequest): OrderResponse
+
+    @POST("/api/orders/{code}/submit-ref")
+    suspend fun submitOrderRef(
+        @Path("code") orderCode: String,
+        @Body body: SubmitRefRequest
+    ): Map<String, String>
+
+    @GET("/api/orders/{code}/status")
+    suspend fun getOrderStatus(@Path("code") orderCode: String): OrderStatusResponse
+
+    @POST("/api/vouchers/redeem")
+    suspend fun redeemVoucher(@Body body: RedeemVoucherRequest): Map<String, String>
+
+    @POST("/api/downloads/license")
+    suspend fun issueOfflineLicense(@Body body: OfflineLicenseRequest): OfflineLicenseResponse
+
+    @POST("/api/downloads/sync-time")
+    suspend fun syncServerTime(): SyncTimeResponse
 }

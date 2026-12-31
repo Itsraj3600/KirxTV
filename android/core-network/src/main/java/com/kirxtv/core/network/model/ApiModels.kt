@@ -159,7 +159,8 @@ data class AuthorizeStreamResponse(
     @SerialName("stream_url") val streamUrl: String,
     @SerialName("signed_token") val signedToken: String,
     @SerialName("expires_in") val expiresIn: Int = 600,
-    @SerialName("mime_type") val mimeType: String = "video/x-matroska"
+    @SerialName("mime_type") val mimeType: String = "video/x-matroska",
+    @SerialName("allow_external_display") val allowExternalDisplay: Boolean = false
 )
 
 @Serializable
@@ -200,4 +201,136 @@ data class CreateMovieRequest(
     val title: String,
     @SerialName("release_year") val releaseYear: Int? = null,
     @SerialName("poster_path") val posterPath: String = ""
+)
+
+@Serializable
+data class ReminderResponse(
+    val status: String,
+    @SerialName("tmdb_id") val tmdbId: Int
+)
+
+@Serializable
+data class MovieRequestResponse(
+    val status: String,
+    @SerialName("tmdb_id") val tmdbId: Int,
+    @SerialName("vote_count") val voteCount: Int = 1
+)
+
+// Milestone 4: Billing & Offline Download License DTOs
+@Serializable
+data class PlanDto(
+    val id: Int,
+    val code: String,
+    val name: String,
+    @SerialName("max_screens") val maxScreens: Int,
+    @SerialName("max_resolution") val maxResolution: Int,
+    @SerialName("allow_external_display") val allowExternalDisplay: Boolean = false,
+    @SerialName("allow_downloads") val allowDownloads: Boolean = false,
+    @SerialName("duration_days") val durationDays: Int = 30,
+    val currency: String = "USD",
+    @SerialName("amount_minor") val amountMinor: Int = 0
+)
+
+@Serializable
+data class PlansResponse(
+    @SerialName("country_code") val countryCode: String = "DEFAULT",
+    val plans: List<PlanDto> = emptyList()
+)
+
+@Serializable
+data class TrialActivateRequest(
+    @SerialName("device_attestation_hash") val deviceAttestationHash: String
+)
+
+@Serializable
+data class PromoValidateRequest(
+    val code: String,
+    @SerialName("plan_code") val planCode: String
+)
+
+@Serializable
+data class PromoValidateResponse(
+    val valid: Boolean = false,
+    val code: String = "",
+    val currency: String = "USD",
+    @SerialName("discount_minor") val discountMinor: Int = 0,
+    @SerialName("final_amount_minor") val finalAmountMinor: Int = 0
+)
+
+@Serializable
+data class CreateOrderRequest(
+    @SerialName("plan_code") val planCode: String,
+    val method: String,
+    @SerialName("promo_code") val promoCode: String? = null
+)
+
+@Serializable
+data class InteracInstructionsDto(
+    val email: String = "",
+    @SerialName("exact_amount") val exactAmount: String = "",
+    val memo: String = ""
+)
+
+@Serializable
+data class UpiInstructionsDto(
+    val vpa: String = "",
+    @SerialName("payee_name") val payeeName: String = "",
+    @SerialName("exact_amount") val exactAmount: String = "",
+    val note: String = "",
+    @SerialName("upi_uri") val upiUri: String = ""
+)
+
+@Serializable
+data class OrderResponse(
+    @SerialName("order_code") val orderCode: String,
+    val method: String,
+    val currency: String,
+    @SerialName("amount_display") val amountDisplay: String,
+    val interac: InteracInstructionsDto? = null,
+    val upi: UpiInstructionsDto? = null
+)
+
+@Serializable
+data class OrderStatusResponse(
+    @SerialName("order_code") val orderCode: String,
+    val status: String
+)
+
+@Serializable
+data class SubmitRefRequest(
+    @SerialName("utr_or_ref") val utrOrRef: String
+)
+
+@Serializable
+data class RedeemVoucherRequest(
+    val code: String
+)
+
+@Serializable
+data class OfflineLicenseRequest(
+    @SerialName("media_file_id") val mediaFileId: Int
+)
+
+@Serializable
+data class OfflineLicensePayloadDto(
+    @SerialName("media_file_id") val mediaFileId: Int,
+    @SerialName("user_id") val userId: Int,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("expires_at") val expiresAt: Long,
+    @SerialName("max_offline_hours") val maxOfflineHours: Int = 48,
+    @SerialName("issued_server_time") val issuedServerTime: Long
+)
+
+@Serializable
+data class OfflineLicenseResponse(
+    @SerialName("license_payload_b64") val licensePayloadB64: String,
+    @SerialName("signature_b64") val signatureB64: String,
+    @SerialName("public_key_b64") val publicKeyB64: String,
+    @SerialName("content_key_b64") val contentKeyB64: String,
+    val payload: OfflineLicensePayloadDto
+)
+
+@Serializable
+data class SyncTimeResponse(
+    @SerialName("server_time") val serverTime: Long
 )

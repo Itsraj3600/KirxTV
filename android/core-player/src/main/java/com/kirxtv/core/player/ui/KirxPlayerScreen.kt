@@ -87,6 +87,7 @@ fun KirxPlayerScreen(
         guard.start()
         onDispose {
             guard.stop()
+            activity?.let { ExternalDisplayGuard.clearFlagSecure(it) }
             exoPlayer.release()
         }
     }

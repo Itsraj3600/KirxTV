@@ -3,13 +3,15 @@ package com.kirxtv.core.player.guard
 import android.app.Activity
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import android.view.WindowManager
 
 /**
  * Enforces Spec Section 3B:
  * 1. FLAG_SECURE on Player Activity (blocks screenshots & black-screens recorders).
- * 2. DisplayManager.DisplayListener blocking non-default / presentation / virtual displays
+ * 2. DisplayManager.DisplayListener on Main Looper blocking non-default / presentation / virtual displays
  *    (Miracast, Smart View, Chromecast mirror, USB-C HDMI, Scrcpy) when allowExternalDisplay == false.
  */
 class ExternalDisplayGuard(
@@ -19,6 +21,7 @@ class ExternalDisplayGuard(
 ) {
     private val displayManager =
         context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var registered = false
 
     private val listener = object : DisplayManager.DisplayListener {
@@ -31,7 +34,7 @@ class ExternalDisplayGuard(
         if (allowExternalDisplay) return
         checkDisplays()
         if (!registered) {
-            displayManager.registerDisplayListener(listener, null)
+            displayManager.registerDisplayListener(listener, mainHandler)
             registered = true
         }
     }
@@ -63,6 +66,10 @@ class ExternalDisplayGuard(
                 WindowManager.LayoutParams.FLAG_SECURE,
                 WindowManager.LayoutParams.FLAG_SECURE
             )
+        }
+
+        fun clearFlagSecure(activity: Activity) {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
     }
 }

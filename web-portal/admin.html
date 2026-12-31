@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KirxTV — Admin Dashboard</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Outfit:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --canvas: #000000; --card: #0B0B0F; --sheet: #14141B; --elevated: #1E1E28;
+      --accent: #E50914; --success: #22C55E; --warn: #F59E0B;
+      --border: rgba(255,255,255,0.08); --text: #FFF; --muted: rgba(255,255,255,0.68);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--canvas); color: var(--text); font-family: 'Inter', sans-serif; padding: 24px; }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    h1, h2 { font-family: 'Outfit', sans-serif; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .metric { font-family: 'Outfit', sans-serif; font-size: 28px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+    .bar-bg { background: var(--elevated); height: 10px; border-radius: 8px; overflow: hidden; margin-top: 8px; }
+    .bar-fill { background: var(--success); height: 100%; width: 0%; transition: width 0.3s; }
+    input, select, button {
+      background: var(--elevated); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 14px; font-size: 14px;
+    }
+    button { background: var(--accent); border: none; font-weight: 600; cursor: pointer; }
+    button.secondary { background: var(--sheet); border: 1px solid var(--border); }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; }
+    .hidden { display: none; }
+    .msg { color: var(--success); font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1 style="color:var(--accent)">KirxTV Admin</h1>
+      <a href="/" style="color:var(--muted);text-decoration:none;font-size:14px;">← Landing Page</a>
+    </header>
+
+    <div id="loginBox" class="card">
+      <h2>Admin Sign In</h2>
+      <div class="row">
+        <input id="apiBase" value="http://localhost:8000" placeholder="Backend API URL" />
+        <input id="email" placeholder="Admin Email" />
+        <input id="password" type="password" placeholder="Password" />
+        <button onclick="adminLogin()">Sign In</button>
+      </div>
+      <div id="loginMsg" class="msg"></div>
+    </div>
+
+    <div id="dash" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <div style="color:var(--muted);font-size:12px;">SQLite DB Cap (≤ 1 GB)</div>
+          <div id="dbPct" class="metric">0%</div>
+          <div class="bar-bg"><div id="dbBar" class="bar-fill"></div></div>
+          <div id="dbDetail" style="color:var(--muted);font-size:12px;margin-top:6px;"></div>
+        </div>
+        <div class="card">
+          <div style="color:var(--muted);font-size:12px;">Active Streams</div>
+          <div id="activeStreams" class="metric">0</div>
+        </div>
+        <div class="card">
+          <div style="color:var(--muted);font-size:12px;">Indexed Titles / Files</div>
+          <div id="catalogCounts" class="metric">0 / 0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2>Pending Orders</h2>
+          <button class="secondary" onclick="refreshAll()">Refresh</button>
+        </div>
+        <table>
+          <thead>
+            <tr><th>Code</th><th>User</th><th>Method</th><th>Amount</th><th>UTR/Ref</th><th>Action</th></tr>
+          </thead>
+          <tbody id="ordersBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Generate Voucher Key</h2>
+        <div class="row">
+          <select id="vPlan"><option value="mobile">Mobile</option><option value="pro_family">Pro Family</option></select>
+          <input id="vDays" type="number" value="30" style="width:90px" />
+          <button onclick="createVoucher()">Generate</button>
+        </div>
+        <div id="voucherOut" class="msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let token = '';
+    const base = () => document.getElementById('apiBase').value.replace(/\/$/, '');
+
+    async function adminLogin() {
+      const r = await fetch(base() + '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('email').value,
+          password: document.getElementById('password').value,
+          device_id: 'web-admin-1',
+          device_class: 'pc'
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) { document.getElementById('loginMsg').textContent = d.detail || 'Login failed'; return; }
+      token = d.access_token;
+      document.getElementById('loginBox').classList.add('hidden');
+      document.getElementById('dash').classList.remove('hidden');
+      refreshAll();
+    }
+
+    async function refreshAll() {
+      const hdr = { 'Authorization': 'Bearer ' + token };
+      const stats = await (await fetch(base() + '/api/admin/stats', { headers: hdr })).json();
+      const pct = stats.database.usage_percent || 0;
+      document.getElementById('dbPct').textContent = pct.toFixed(1) + '%';
+      document.getElementById('dbBar').style.width = Math.min(100, pct) + '%';
+      document.getElementById('dbBar').style.background = pct >= 80 ? 'var(--accent)' : 'var(--success)';
+      document.getElementById('dbDetail').textContent =
+        `${(stats.database.used_bytes / 1048576).toFixed(2)} MB / ${(stats.database.max_bytes / 1048576).toFixed(0)} MB`;
+      document.getElementById('activeStreams').textContent = stats.active_streams;
+      document.getElementById('catalogCounts').textContent = `${stats.counts.titles} / ${stats.counts.media_files}`;
+
+      const ordRes = await (await fetch(base() + '/api/admin/orders?status_filter=pending', { headers: hdr })).json();
+      const tbody = document.getElementById('ordersBody');
+      tbody.innerHTML = '';
+      (ordRes.orders || []).forEach(o => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${o.order_code}</td><td>${o.email}</td><td>${o.method.toUpperCase()}</td>` +
+          `<td>${(o.unique_amount_minor/100).toFixed(2)} ${o.currency}</td><td>${o.utr_or_ref || '-'}</td>` +
+          `<td><button onclick="approveOrder('${o.order_code}')">Approve</button></td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function approveOrder(code) {
+      await fetch(base() + '/api/admin/orders/' + code + '/approve', {
+        method: 'POST', headers: { 'Authorization': 'Bearer ' + token }
+      });
+      refreshAll();
+    }
+
+    async function createVoucher() {
+      const r = await fetch(base() + '/api/admin/vouchers', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          plan_code: document.getElementById('vPlan').value,
+          duration_days: Number(document.getElementById('vDays').value)
+        })
+      });
+      const d = await r.json();
+      document.getElementById('voucherOut').textContent = r.ok ? `Voucher: ${d.code} (${d.plan_code}, ${d.duration_days}d)` : (d.detail || 'Error');
+    }
+  </script>
+</body>
+</html>

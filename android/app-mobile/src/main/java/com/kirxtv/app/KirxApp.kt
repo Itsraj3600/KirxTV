@@ -4,16 +4,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.kirxtv.app.ui.auth.AuthScreen
 import com.kirxtv.app.ui.auth.TasteOnboardingScreen
+import com.kirxtv.app.ui.billing.PlansCheckoutScreen
 import com.kirxtv.app.ui.detail.TitleDetailScreen
+import com.kirxtv.app.ui.downloads.DownloadsScreen
 import com.kirxtv.app.ui.home.HomeScreen
 import com.kirxtv.app.ui.search.ComingSoonScreen
 import com.kirxtv.app.ui.search.SearchAndRequestScreen
@@ -28,7 +32,7 @@ import com.kirxtv.core.network.model.TitleDetailResponse
 import com.kirxtv.core.player.ui.KirxPlayerScreen
 import kotlinx.coroutines.launch
 
-private enum class MainTab { Home, ComingSoon, Search, Settings }
+private enum class MainTab { Home, Search, Downloads, Plans, Settings }
 
 @Composable
 fun KirxApp(
@@ -49,6 +53,7 @@ fun KirxApp(
     var playingDetail by remember { mutableStateOf<TitleDetailResponse?>(null) }
     var playingFile by remember { mutableStateOf<MediaFileDto?>(null) }
     var playingStreamUrl by remember { mutableStateOf<String?>(null) }
+    var streamError by remember { mutableStateOf<String?>(null) }
 
     if (!isAuthenticated) {
         AuthScreen(
@@ -116,14 +121,28 @@ fun KirxApp(
                 scope.launch {
                     runCatching {
                         val auth = api.authorizeStream(AuthorizeStreamRequest(file.id))
+                        tokenStore.allowExternalDisplay = auth.allowExternalDisplay
                         playingDetail = detail
                         playingFile = file
                         playingStreamUrl = "${baseUrl.trimEnd('/')}${auth.streamUrl}"
+                    }.onFailure { exc ->
+                        streamError = exc.message ?: "Unable to start stream (check subscription or screen limit)."
                     }
                 }
             },
             onBack = { selectedTitleId = null }
         )
+        streamError?.let { err ->
+            AlertDialog(
+                onDismissRequest = { streamError = null },
+                containerColor = KirxColors.SurfaceSheet,
+                title = { Text("Playback Blocked") },
+                text = { Text(err) },
+                confirmButton = {
+                    TextButton(onClick = { streamError = null }) { Text("OK") }
+                }
+            )
+        }
         return
     }
 
@@ -138,16 +157,22 @@ fun KirxApp(
                     label = { Text("Home") }
                 )
                 NavigationBarItem(
-                    selected = activeTab == MainTab.ComingSoon,
-                    onClick = { activeTab = MainTab.ComingSoon },
-                    icon = { Icon(Icons.Default.DateRange, contentDescription = "Soon") },
-                    label = { Text("Soon") }
-                )
-                NavigationBarItem(
                     selected = activeTab == MainTab.Search,
                     onClick = { activeTab = MainTab.Search },
                     icon = { Icon(Icons.Default.Search, contentDescription = "Search") },
                     label = { Text("Search") }
+                )
+                NavigationBarItem(
+                    selected = activeTab == MainTab.Downloads,
+                    onClick = { activeTab = MainTab.Downloads },
+                    icon = { Icon(Icons.Default.Download, contentDescription = "Downloads") },
+                    label = { Text("Downloads") }
+                )
+                NavigationBarItem(
+                    selected = activeTab == MainTab.Plans,
+                    onClick = { activeTab = MainTab.Plans },
+                    icon = { Icon(Icons.Default.Star, contentDescription = "Plans") },
+                    label = { Text("Plans") }
                 )
                 NavigationBarItem(
                     selected = activeTab == MainTab.Settings,
@@ -161,8 +186,9 @@ fun KirxApp(
         Box(modifier = Modifier.fillMaxSize().padding(padding)) {
             when (activeTab) {
                 MainTab.Home -> HomeScreen(api = api, onTitleClick = { selectedTitleId = it })
-                MainTab.ComingSoon -> ComingSoonScreen(api = api)
                 MainTab.Search -> SearchAndRequestScreen(api = api, onTitleClick = { selectedTitleId = it })
+                MainTab.Downloads -> DownloadsScreen()
+                MainTab.Plans -> PlansCheckoutScreen(api = api, tokenStore = tokenStore)
                 MainTab.Settings -> Column(
                     modifier = Modifier
                         .fillMaxSize()

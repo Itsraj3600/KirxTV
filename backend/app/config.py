@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # Security
     jwt_secret: str = Field(default="dev-only-jwt-secret-please-change-in-prod-32ch")
     stream_hmac_secret: str = Field(default="dev-only-stream-hmac-secret-change-in-prod")
+    ed25519_private_key_b64: str = Field(default="")
     jwt_access_ttl_minutes: int = Field(default=30, ge=5)
     jwt_refresh_ttl_days: int = Field(default=30, ge=1)
     stream_token_ttl_seconds: int = Field(default=600, ge=60)
