@@ -248,9 +248,12 @@ async def revoke_device(
 
 
 # Milestone 5: Android TV / Fire TV QR + 6-Digit Code Login
+import hmac
 import secrets
 import time
 from typing import Dict, Any
+
+from fastapi import Query
 
 _TV_CODES: Dict[str, Dict[str, Any]] = {}
 
@@ -266,22 +269,24 @@ class TvCodeApproveRequest(BaseModel):
 
 @router.post("/tv-code")
 async def create_tv_code(body: TvCodeRequest):
-    """Generate a 6-digit TV login code + QR payload valid for 5 minutes."""
+    """Generate a 6-digit TV login code + QR payload + poll_secret valid for 5 minutes."""
     now = time.time()
-    # Prune expired codes
     for k in [k for k, v in _TV_CODES.items() if v["expires_at"] <= now]:
         _TV_CODES.pop(k, None)
 
     code = f"{secrets.randbelow(900000) + 100000}"
+    poll_secret = secrets.token_urlsafe(24)
     _TV_CODES[code] = {
         "device_id": body.device_id,
         "device_name": body.device_name,
+        "poll_secret": poll_secret,
         "status": "pending",
         "expires_at": now + 300,
         "tokens": None,
     }
     return {
         "code": code,
+        "poll_secret": poll_secret,
         "qr_payload": f"kirxtv://tv-login?code={code}",
         "expires_in": 300,
     }
@@ -321,10 +326,12 @@ async def approve_tv_code(
 
 
 @router.get("/tv-code/{code}/poll")
-async def poll_tv_code(code: str):
+async def poll_tv_code(code: str, poll_secret: str = Query(..., min_length=16)):
     entry = _TV_CODES.get(code)
     if entry is None or entry["expires_at"] <= time.time():
         raise HTTPException(status_code=404, detail="TV code invalid or expired")
+    if not hmac.compare_digest(entry["poll_secret"], poll_secret):
+        raise HTTPException(status_code=403, detail="INVALID_POLL_SECRET")
     if entry["status"] != "approved":
         return {"status": "pending"}
     tokens = entry["tokens"]

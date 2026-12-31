@@ -221,6 +221,36 @@ fun KirxApp(
                         }
                         Switch(checked = pureBlackMode, onCheckedChange = onTogglePureBlack)
                     }
+                    // Link Android TV / Fire TV via 6-digit code
+                    var tvCodeInput by remember { mutableStateOf("") }
+                    var tvLinkStatus by remember { mutableStateOf<String?>(null) }
+                    HorizontalDivider(color = KirxColors.HairlineBorder)
+                    Text("Link a TV", style = MaterialTheme.typography.headlineMedium)
+                    OutlinedTextField(
+                        value = tvCodeInput,
+                        onValueChange = { if (it.length <= 6) tvCodeInput = it.filter(Char::isDigit) },
+                        label = { Text("6-Digit TV Code") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        enabled = tvCodeInput.length == 6,
+                        onClick = {
+                            scope.launch {
+                                runCatching {
+                                    api.approveTvCode(com.kirxtv.core.network.model.TvCodeApproveRequest(tvCodeInput))
+                                    tvLinkStatus = "TV linked successfully!"
+                                    tvCodeInput = ""
+                                }.onFailure {
+                                    tvLinkStatus = it.message ?: "Failed to link TV (Pro Family plan required)."
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Approve TV Login")
+                    }
+                    tvLinkStatus?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = KirxColors.Success) }
+                    HorizontalDivider(color = KirxColors.HairlineBorder)
                     OutlinedButton(
                         onClick = {
                             tokenStore.clearSession()

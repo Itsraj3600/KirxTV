@@ -50,18 +50,28 @@ async def test_tv_qr_login_and_in_app_updater(m5_client: httpx.AsyncClient):
         json={"user_id": mob_id, "plan_code": "mobile", "duration_days": 30},
     )
 
-    # 1. TV requests 6-digit code
+    # 1. TV requests 6-digit code + poll_secret
     r_code = await m5_client.post(
         "/api/auth/tv-code",
         json={"device_id": "firetv-livingroom", "device_name": "Fire TV 4K"},
     )
     assert r_code.status_code == 200
     code = r_code.json()["code"]
+    poll_secret = r_code.json()["poll_secret"]
     assert len(code) == 6
+    assert len(poll_secret) >= 16
     assert r_code.json()["qr_payload"] == f"kirxtv://tv-login?code={code}"
 
+    # Wrong poll_secret -> 403
+    r_wrong = await m5_client.get(
+        f"/api/auth/tv-code/{code}/poll", params={"poll_secret": "wrong-secret-value-12345"}
+    )
+    assert r_wrong.status_code == 403
+
     # Poll before approval -> pending
-    r_poll1 = await m5_client.get(f"/api/auth/tv-code/{code}/poll")
+    r_poll1 = await m5_client.get(
+        f"/api/auth/tv-code/{code}/poll", params={"poll_secret": poll_secret}
+    )
     assert r_poll1.json()["status"] == "pending"
 
     # Mobile-only user attempting to approve TV -> 403 PLAN_DEVICE_NOT_ALLOWED
@@ -83,8 +93,10 @@ async def test_tv_qr_login_and_in_app_updater(m5_client: httpx.AsyncClient):
     assert r_ok.status_code == 200
     assert r_ok.json()["status"] == "approved"
 
-    # TV polls -> receives TV session tokens
-    r_poll2 = await m5_client.get(f"/api/auth/tv-code/{code}/poll")
+    # TV polls with valid poll_secret -> receives TV session tokens
+    r_poll2 = await m5_client.get(
+        f"/api/auth/tv-code/{code}/poll", params={"poll_secret": poll_secret}
+    )
     assert r_poll2.status_code == 200
     assert r_poll2.json()["status"] == "approved"
     assert "access_token" in r_poll2.json()

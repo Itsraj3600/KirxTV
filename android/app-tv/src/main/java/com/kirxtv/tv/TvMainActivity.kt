@@ -169,10 +169,10 @@ private fun TvQrLoginScreen(
     }
 
     LaunchedEffect(tvCode?.code) {
-        val code = tvCode?.code ?: return@LaunchedEffect
+        val tc = tvCode ?: return@LaunchedEffect
         while (true) {
             delay(3_000L)
-            val poll = runCatching { api.pollTvCode(code) }.getOrNull()
+            val poll = runCatching { api.pollTvCode(tc.code, tc.pollSecret) }.getOrNull()
             if (poll?.status == "approved" && !poll.accessToken.isNullOrBlank()) {
                 tokenStore.accessToken = poll.accessToken
                 tokenStore.refreshToken = poll.refreshToken

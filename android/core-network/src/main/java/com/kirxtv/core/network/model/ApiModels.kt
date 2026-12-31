@@ -345,8 +345,14 @@ data class TvCodeRequest(
 @Serializable
 data class TvCodeResponse(
     val code: String,
+    @SerialName("poll_secret") val pollSecret: String,
     @SerialName("qr_payload") val qrPayload: String,
     @SerialName("expires_in") val expiresIn: Int = 300
+)
+
+@Serializable
+data class TvCodeApproveRequest(
+    val code: String
 )
 
 @Serializable

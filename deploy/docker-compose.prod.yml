@@ -40,7 +40,7 @@ services:
     container_name: kirxtv-sqlite-backup
     restart: unless-stopped
     volumes:
-      - kirxtv_data:/data:ro
+      - kirxtv_data:/data
       - ./backups:/backups
       - ./backup_sqlite.sh:/usr/local/bin/backup_sqlite.sh:ro
     entrypoint: ["/bin/sh", "-c", "apk add --no-cache sqlite && while true; do /usr/local/bin/backup_sqlite.sh; sleep 86400; done"]

@@ -85,8 +85,14 @@ interface KirxApi {
     @POST("/api/auth/tv-code")
     suspend fun createTvCode(@Body body: TvCodeRequest): TvCodeResponse
 
+    @POST("/api/auth/tv-code/approve")
+    suspend fun approveTvCode(@Body body: TvCodeApproveRequest): Map<String, String>
+
     @GET("/api/auth/tv-code/{code}/poll")
-    suspend fun pollTvCode(@Path("code") code: String): TvPollResponse
+    suspend fun pollTvCode(
+        @Path("code") code: String,
+        @Query("poll_secret") pollSecret: String
+    ): TvPollResponse
 
     @GET("/api/updates")
     suspend fun checkUpdates(
