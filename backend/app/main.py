@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import FastAPI
+
+logger = logging.getLogger("kirxtv.main")
 
 from app.billing.geoip import GeoIPResolver
 from app.billing.imap_verifier import IMAPWatcher
@@ -56,10 +60,32 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         billing_svc = BillingService(db=db, settings=cfg)
         fcm = FCMNotifier(credentials_path=cfg.firebase_credentials_path)
         admin_bot = AdminTelegramBot(
-            bot_token=cfg.admin_bot_token, chat_id=cfg.admin_chat_id
+            bot_token=cfg.admin_bot_token,
+            chat_id=cfg.admin_chat_id,
+            billing=billing_svc,
         )
+        admin_bot.start_polling()
         imap_watcher = IMAPWatcher(db=db, billing=billing_svc, settings=cfg)
         imap_watcher.start()
+
+        maint_stop = asyncio.Event()
+
+        async def _maintenance_loop() -> None:
+            while not maint_stop.is_set():
+                try:
+                    await asyncio.wait_for(
+                        maint_stop.wait(), timeout=cfg.maintenance_interval_seconds
+                    )
+                    break
+                except asyncio.TimeoutError:
+                    try:
+                        await db.maintenance()
+                        stats = await db.get_size_stats()
+                        await admin_bot.notify_db_size_warning(stats["usage_percent"])
+                    except Exception as exc:
+                        logger.warning("Maintenance task error: %s", exc)
+
+        maint_task = asyncio.create_task(_maintenance_loop())
 
         app.state.settings = cfg
         app.state.db = db
@@ -76,7 +102,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         try:
             yield
         finally:
+            maint_stop.set()
+            maint_task.cancel()
+            try:
+                await maint_task
+            except asyncio.CancelledError:
+                pass
             await imap_watcher.stop()
+            await admin_bot.stop_polling()
             geoip.close()
             await media_registry.stop_all()
             await db.close()

@@ -17,6 +17,7 @@ from app.main import create_app
 async def m2_app(tmp_path: Path):
     settings = Settings(
         db_path=str(tmp_path / "kirxtv_m2.db"),
+        allow_country_override=True,
         jwt_secret="test-jwt-secret-32-chars-minimum-len",
         stream_hmac_secret="test-hmac-secret-32-chars-minimum-len",
         canada_interac_email="pay@kirxtv.test",
@@ -153,9 +154,10 @@ async def test_billing_trials_promos_orders_imap_and_requests(m2_app):
     assert ord_in["upi"]["upi_uri"].startswith("upi://pay?")
     assert "am=119.21" in ord_in["upi"]["upi_uri"]
 
-    # Auto-verify via SBI UPI credit email
+    # Auto-verify via SBI UPI credit email (allowlisted sender + SPF/DKIM pass)
     upi_email = (
         f"From: alerts@sbi.co.in\r\n"
+        f"Authentication-Results: mx.google.com; spf=pass dkim=pass\r\n"
         f"Subject: UPI Credit Alert\r\n\r\n"
         f"Your A/c is credited by INR 119.21 via UPI Ref 412345678901 ({ord_in['order_code']})."
     ).encode("utf-8")

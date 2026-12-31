@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import email
+import html
 import imaplib
 import logging
 import re
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Optional
+from typing import Iterable, Optional, Sequence
 
 from app.billing.service import BillingService
 from app.config import Settings
@@ -21,6 +22,13 @@ INTERAC_AMOUNT_RE = re.compile(r"\$\s*([0-9]+(?:\.[0-9]{2}))")
 UPI_AMOUNT_RE = re.compile(r"(?:Rs\.?|INR|₹)\s*([0-9]+(?:\.[0-9]{2}))", re.I)
 ORDER_CODE_RE = re.compile(r"\b(KX-[A-Z0-9]{4,8})\b", re.I)
 UTR_RE = re.compile(r"\b(\d{12})\b")
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+DEFAULT_UPI_ALERT_SENDERS = (
+    "alerts@sbi.co.in",
+    "alerts@hdfcbank.net",
+    "alerts@icicibank.com",
+)
 
 
 @dataclass(frozen=True)
@@ -32,30 +40,60 @@ class ParsedPaymentEmail:
     utr: Optional[str] = None
 
 
-def parse_payment_email(raw_email: bytes) -> Optional[ParsedPaymentEmail]:
-    """Parse an Interac e-Transfer or Indian bank UPI credit alert email."""
-    msg = email.message_from_bytes(raw_email)
-    from_hdr = (msg.get("From") or "").lower()
-    auth_results = (msg.get("Authentication-Results") or "").lower()
+def _extract_body_text(msg: email.message.Message) -> str:
+    """Extract text/plain body, falling back to tag-stripped text/html when plain is absent."""
+    plain_parts = []
+    html_parts = []
 
-    body_parts = []
     if msg.is_multipart():
         for part in msg.walk():
-            if part.get_content_type() == "text/plain":
-                payload = part.get_payload(decode=True)
-                if payload:
-                    body_parts.append(payload.decode("utf-8", errors="ignore"))
+            ctype = part.get_content_type()
+            payload = part.get_payload(decode=True)
+            if not payload:
+                continue
+            decoded = payload.decode("utf-8", errors="ignore")
+            if ctype == "text/plain":
+                plain_parts.append(decoded)
+            elif ctype == "text/html":
+                html_parts.append(decoded)
     else:
         payload = msg.get_payload(decode=True)
         if payload:
-            body_parts.append(payload.decode("utf-8", errors="ignore"))
-    body = "\n".join(body_parts)
+            decoded = payload.decode("utf-8", errors="ignore")
+            if msg.get_content_type() == "text/html":
+                html_parts.append(decoded)
+            else:
+                plain_parts.append(decoded)
+
+    if plain_parts:
+        return "\n".join(plain_parts)
+    if html_parts:
+        stripped = HTML_TAG_RE.sub(" ", "\n".join(html_parts))
+        return html.unescape(re.sub(r"\s+", " ", stripped))
+    return ""
+
+
+def _has_spf_and_dkim_pass(auth_results: str) -> bool:
+    lower = auth_results.lower()
+    return "spf=pass" in lower and "dkim=pass" in lower
+
+
+def parse_payment_email(
+    raw_email: bytes,
+    upi_alert_senders: Sequence[str] = DEFAULT_UPI_ALERT_SENDERS,
+) -> Optional[ParsedPaymentEmail]:
+    """Parse an Interac e-Transfer or allowlisted Indian bank UPI credit alert email."""
+    msg = email.message_from_bytes(raw_email)
+    from_hdr = (msg.get("From") or "").lower()
+    auth_results = msg.get("Authentication-Results") or ""
+
+    body = _extract_body_text(msg)
     subject = msg.get("Subject") or ""
     full_text = f"{subject}\n{body}"
 
     # 1. Canada Interac e-Transfer (strict SPF + DKIM pass required)
     if "notify@payments.interac.ca" in from_hdr:
-        if "spf=pass" not in auth_results or "dkim=pass" not in auth_results:
+        if not _has_spf_and_dkim_pass(auth_results):
             logger.warning("Rejected Interac email failing SPF/DKIM: %s", auth_results)
             return None
         m_amt = INTERAC_AMOUNT_RE.search(full_text)
@@ -70,23 +108,28 @@ def parse_payment_email(raw_email: bytes) -> Optional[ParsedPaymentEmail]:
             order_code=m_code.group(1).upper() if m_code else None,
         )
 
-    # 2. India Bank UPI credit alert (SBI / HDFC / ICICI / Axis / generic UPI credit)
-    if "upi" in full_text.lower() and any(
-        kw in full_text.lower() for kw in ("credited", "received", "deposited")
-    ):
-        m_amt = UPI_AMOUNT_RE.search(full_text)
-        if not m_amt:
+    # 2. India Bank UPI credit alert (strict sender allowlist + SPF/DKIM pass required)
+    allowed_senders = [s.strip().lower() for s in upi_alert_senders if s.strip()]
+    if any(sender in from_hdr for sender in allowed_senders):
+        if not _has_spf_and_dkim_pass(auth_results):
+            logger.warning("Rejected UPI alert email failing SPF/DKIM: %s", auth_results)
             return None
-        amount_minor = int(Decimal(m_amt.group(1)) * 100)
-        m_code = ORDER_CODE_RE.search(full_text)
-        m_utr = UTR_RE.search(full_text)
-        return ParsedPaymentEmail(
-            method="upi",
-            currency="INR",
-            amount_minor=amount_minor,
-            order_code=m_code.group(1).upper() if m_code else None,
-            utr=m_utr.group(1) if m_utr else None,
-        )
+        if "upi" in full_text.lower() and any(
+            kw in full_text.lower() for kw in ("credited", "received", "deposited")
+        ):
+            m_amt = UPI_AMOUNT_RE.search(full_text)
+            if not m_amt:
+                return None
+            amount_minor = int(Decimal(m_amt.group(1)) * 100)
+            m_code = ORDER_CODE_RE.search(full_text)
+            m_utr = UTR_RE.search(full_text)
+            return ParsedPaymentEmail(
+                method="upi",
+                currency="INR",
+                amount_minor=amount_minor,
+                order_code=m_code.group(1).upper() if m_code else None,
+                utr=m_utr.group(1) if m_utr else None,
+            )
 
     return None
 
@@ -109,13 +152,15 @@ async def match_and_verify_payment(
         row = await cur.fetchone()
 
     if row is None and parsed.utr:
+        # Strict exact-amount match required alongside UTR to prevent amount tampering
         cur = await db.conn.execute(
             """
             SELECT order_code FROM orders
             WHERE utr_or_ref = ? AND status = 'pending'
-              AND currency = ? AND expires_at > datetime('now');
+              AND currency = ? AND unique_amount_minor = ?
+              AND expires_at > datetime('now');
             """,
-            (parsed.utr, parsed.currency),
+            (parsed.utr, parsed.currency, parsed.amount_minor),
         )
         row = await cur.fetchone()
 
@@ -178,11 +223,12 @@ class IMAPWatcher:
         return messages
 
     async def _loop(self) -> None:
+        senders: Iterable[str] = self.settings.upi_alert_sender_list
         while not self._stop_event.is_set():
             try:
                 raw_emails = await asyncio.to_thread(self._fetch_unseen_sync)
                 for raw in raw_emails:
-                    parsed = parse_payment_email(raw)
+                    parsed = parse_payment_email(raw, upi_alert_senders=list(senders))
                     if parsed:
                         res = await match_and_verify_payment(self.db, self.billing, parsed)
                         if res:

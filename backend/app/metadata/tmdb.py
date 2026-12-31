@@ -123,3 +123,40 @@ class TMDbClient:
         except Exception as exc:
             logger.warning("TMDb lookup failed for %r (%s): %s", title, year, exc)
             return self._fallback_metadata(title, year, media_type, tmdb_id_override)
+
+    async def search_multi(self, query: str, limit: int = 10) -> list[Dict[str, Any]]:
+        """Search TMDb for movies and TV shows (used by /api/requests/tmdb-search)."""
+        cleaned = query.strip()
+        if not cleaned or not self.api_key:
+            return []
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
+                url = f"{self.base_url}/search/multi"
+                params = {"api_key": self.api_key, "query": cleaned}
+                async with session.get(url, params=params) as resp:
+                    if resp.status != 200:
+                        return []
+                    data = await resp.json()
+                results = []
+                for item in (data.get("results") or []):
+                    mtype = item.get("media_type")
+                    if mtype not in ("movie", "tv"):
+                        continue
+                    rel = item.get("release_date") or item.get("first_air_date") or ""
+                    year = int(rel[:4]) if len(rel) >= 4 and rel[:4].isdigit() else None
+                    results.append(
+                        {
+                            "tmdb_id": int(item["id"]),
+                            "media_type": mtype,
+                            "title": item.get("title") or item.get("name") or "",
+                            "release_year": year,
+                            "poster_path": item.get("poster_path") or "",
+                            "overview": item.get("overview") or "",
+                        }
+                    )
+                    if len(results) >= limit:
+                        break
+                return results
+        except Exception as exc:
+            logger.warning("TMDb multi search failed for %r: %s", cleaned, exc)
+            return []

@@ -7,11 +7,46 @@ import re
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.db.database import Database
-from app.deps import AuthContext, get_db, get_optional_auth, get_user_active_plan
+from app.deps import AuthContext, get_db, get_optional_auth, get_user_active_plan, require_auth
 
 router = APIRouter(prefix="/api", tags=["discovery"])
+
+
+class TasteOnboardingRequest(BaseModel):
+    preferred_languages: List[str] = Field(default_factory=list, max_length=15)
+    preferred_genres: List[str] = Field(default_factory=list, max_length=20)
+    seed_tmdb_ids: List[int] = Field(default_factory=list, max_length=10)
+
+
+@router.post("/onboarding/taste")
+async def save_taste_profile(
+    body: TasteOnboardingRequest,
+    auth: AuthContext = Depends(require_auth),
+    db: Database = Depends(get_db),
+):
+    genre_weights = {g.strip(): 1.0 for g in body.preferred_genres if g.strip()}
+    await db.conn.execute(
+        """
+        INSERT INTO taste_profiles (user_id, preferred_languages_json, genre_weights_json, seed_tmdb_ids_json, updated_at)
+        VALUES (?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(user_id) DO UPDATE SET
+            preferred_languages_json = excluded.preferred_languages_json,
+            genre_weights_json = excluded.genre_weights_json,
+            seed_tmdb_ids_json = excluded.seed_tmdb_ids_json,
+            updated_at = datetime('now');
+        """,
+        (
+            auth.user_id,
+            json.dumps([l.strip() for l in body.preferred_languages if l.strip()]),
+            json.dumps(genre_weights),
+            json.dumps(body.seed_tmdb_ids),
+        ),
+    )
+    await db.conn.commit()
+    return {"status": "saved"}
 
 
 def _serialize_title(row: Any) -> Dict[str, Any]:
@@ -66,6 +101,7 @@ async def home_feed(
     trending = [_serialize_title(r) for r in await cur_top.fetchall()]
 
     continue_watching: List[Dict[str, Any]] = []
+    for_you: List[Dict[str, Any]] = []
     if auth is not None:
         cur_cw = await db.conn.execute(
             """
@@ -88,9 +124,40 @@ async def home_feed(
             }
             continue_watching.append(item)
 
+        # Personalized For You rail based on taste_profiles (languages + genre weights)
+        cur_tp = await db.conn.execute(
+            "SELECT preferred_languages_json, genre_weights_json FROM taste_profiles WHERE user_id = ?;",
+            (auth.user_id,),
+        )
+        tp = await cur_tp.fetchone()
+        if tp is not None:
+            pref_langs = {l.lower() for l in json.loads(tp["preferred_languages_json"] or "[]")}
+            genre_weights = {
+                k.lower(): float(v)
+                for k, v in json.loads(tp["genre_weights_json"] or "{}").items()
+            }
+            scored = []
+            for item in recently_added + trending:
+                score = 0.0
+                for g in item["genres"]:
+                    score += genre_weights.get(g.lower(), 0.0) * 2.0
+                for lang in item["languages"]:
+                    if lang.lower() in pref_langs:
+                        score += 1.5
+                if score > 0:
+                    scored.append((score, item["tmdb_id"], item))
+            seen_ids = set()
+            for _, tid, item in sorted(scored, key=lambda x: x[0], reverse=True):
+                if tid not in seen_ids:
+                    seen_ids.add(tid)
+                    for_you.append(item)
+                if len(for_you) >= 20:
+                    break
+
     return {
         "hero": recently_added[0] if recently_added else None,
         "continue_watching": continue_watching,
+        "for_you": for_you or trending[:10],
         "recently_added": recently_added,
         "trending": trending,
     }

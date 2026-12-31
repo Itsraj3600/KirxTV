@@ -336,6 +336,22 @@ class BillingService:
             "plan_code": order["plan_code"],
         }
 
+    async def reject_order(self, order_code: str) -> Dict[str, Any]:
+        """Mark a pending order rejected."""
+        cur = await self.db.conn.execute(
+            "SELECT id, status FROM orders WHERE order_code = ?;", (order_code,)
+        )
+        order = await cur.fetchone()
+        if order is None:
+            raise HTTPException(status_code=404, detail="Order not found")
+        if order["status"] != "pending":
+            raise HTTPException(status_code=409, detail=f"Order cannot be rejected (status={order['status']})")
+        await self.db.conn.execute(
+            "UPDATE orders SET status = 'rejected' WHERE id = ?;", (order["id"],)
+        )
+        await self.db.conn.commit()
+        return {"status": "rejected", "order_code": order_code}
+
     async def create_voucher(self, plan_code: str, duration_days: int) -> Tuple[str, int]:
         cur = await self.db.conn.execute("SELECT id FROM plans WHERE code = ?;", (plan_code,))
         plan = await cur.fetchone()

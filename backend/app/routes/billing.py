@@ -51,6 +51,16 @@ class RedeemVoucherRequest(BaseModel):
     code: str = Field(min_length=4, max_length=64)
 
 
+def _resolve_country(
+    request: Request,
+    geoip: GeoIPResolver,
+    x_country_override: Optional[str],
+) -> str:
+    ip = request.client.host if request.client else None
+    hint = x_country_override if request.app.state.settings.allow_country_override else None
+    return geoip.resolve_country(ip, hint=hint)
+
+
 @router.get("/config")
 async def get_app_config(
     request: Request,
@@ -58,8 +68,7 @@ async def get_app_config(
     db: Database = Depends(get_db),
     geoip: GeoIPResolver = Depends(_get_geoip),
 ):
-    ip = request.client.host if request.client else None
-    country = geoip.resolve_country(ip, hint=x_country_override)
+    country = _resolve_country(request, geoip, x_country_override)
 
     cur = await db.conn.execute(
         """
@@ -94,8 +103,7 @@ async def list_plans(
     billing: BillingService = Depends(_get_billing),
     geoip: GeoIPResolver = Depends(_get_geoip),
 ):
-    ip = request.client.host if request.client else None
-    country = geoip.resolve_country(ip, hint=x_country_override)
+    country = _resolve_country(request, geoip, x_country_override)
     plans = await billing.list_plans_for_country(country)
     return {"country_code": country, "plans": plans}
 
@@ -118,8 +126,7 @@ async def validate_promo(
     billing: BillingService = Depends(_get_billing),
     geoip: GeoIPResolver = Depends(_get_geoip),
 ):
-    ip = request.client.host if request.client else None
-    country = geoip.resolve_country(ip, hint=x_country_override)
+    country = _resolve_country(request, geoip, x_country_override)
     plans = await billing.list_plans_for_country(country)
     selected = next((p for p in plans if p["code"] == body.plan_code), None)
     if selected is None:
@@ -151,8 +158,7 @@ async def create_order(
     billing: BillingService = Depends(_get_billing),
     geoip: GeoIPResolver = Depends(_get_geoip),
 ):
-    ip = request.client.host if request.client else None
-    country = geoip.resolve_country(ip, hint=x_country_override)
+    country = _resolve_country(request, geoip, x_country_override)
     return await billing.create_order(
         user_id=auth.user_id,
         plan_code=body.plan_code,

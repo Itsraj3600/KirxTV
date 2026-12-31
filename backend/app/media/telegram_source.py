@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from app.media.base import MediaInfo, MediaSource
@@ -17,7 +18,7 @@ logger = logging.getLogger("kirxtv.bytestreamer")
 
 
 class TelegramByteStreamer(MediaSource):
-    """Multi-client Telegram MTProto ByteStreamer with chunk prefetching."""
+    """Multi-client Telegram MTProto ByteStreamer with chunk prefetching and media TTL cache."""
 
     source_type = "telegram"
 
@@ -28,15 +29,19 @@ class TelegramByteStreamer(MediaSource):
         bot_tokens: List[str],
         chunk_size: int = 524288,
         prefetch_chunks: int = 2,
+        media_cache_ttl_seconds: int = 600,
     ) -> None:
         self.api_id = api_id
         self.api_hash = api_hash
         self.bot_tokens = bot_tokens
         self.chunk_size = chunk_size
         self.prefetch_chunks = prefetch_chunks
+        self.media_cache_ttl_seconds = media_cache_ttl_seconds
 
         self.clients: Dict[int, Any] = {}
         self.work_loads: Dict[int, int] = {}
+        # Cache (chat_id, message_id) -> (media_obj, expires_at_monotonic)
+        self._media_cache: Dict[Tuple[int, int], Tuple[Any, float]] = {}
         self._started = False
 
     async def start(self) -> None:
@@ -92,16 +97,27 @@ class TelegramByteStreamer(MediaSource):
                 return int(left), int(right)
         return None, None
 
+    async def _get_media(self, client: Any, chat_id: int, message_id: int) -> Any:
+        key = (chat_id, message_id)
+        now = time.monotonic()
+        cached = self._media_cache.get(key)
+        if cached is not None and cached[1] > now:
+            return cached[0]
+
+        msg = await client.get_messages(chat_id, message_id)
+        media = msg.video or msg.document
+        if media is None:
+            raise FileNotFoundError(f"No video/document in Telegram message {chat_id}:{message_id}")
+        self._media_cache[key] = (media, now + self.media_cache_ttl_seconds)
+        return media
+
     async def get_info(self, source_ref: str) -> MediaInfo:
         idx, client = self._pick_client()
         chat_id, message_id = self._parse_source_ref(source_ref)
         if chat_id is None or message_id is None:
             raise ValueError(f"Unsupported Telegram source_ref format: {source_ref}")
 
-        msg = await client.get_messages(chat_id, message_id)
-        media = msg.video or msg.document
-        if media is None:
-            raise FileNotFoundError(f"No video/document in Telegram message {source_ref}")
+        media = await self._get_media(client, chat_id, message_id)
 
         return MediaInfo(
             source_ref=source_ref,
@@ -126,10 +142,7 @@ class TelegramByteStreamer(MediaSource):
 
         async def _producer() -> None:
             try:
-                msg = await client.get_messages(chat_id, message_id)
-                media = msg.video or msg.document
-                if media is None:
-                    raise FileNotFoundError(f"No media in message {source_ref}")
+                media = await self._get_media(client, chat_id, message_id)
 
                 # Pyrogram stream_media offset is in 1 MB chunks (1048576 bytes)
                 tg_chunk_size = 1024 * 1024

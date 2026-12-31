@@ -47,15 +47,18 @@ class Settings(BaseSettings):
 
     # Billing, Country Pricing & Auto-Verification (Milestone 2)
     geoip_mmdb_path: str = Field(default="")
+    allow_country_override: bool = Field(default=False)
     trial_duration_days: int = Field(default=7, ge=1, le=30)
     order_ttl_minutes: int = Field(default=30, ge=5, le=120)
     canada_interac_email: str = Field(default="")
     india_upi_vpa: str = Field(default="")
     india_upi_payee_name: str = Field(default="KirxTV")
+    upi_alert_senders: str = Field(default="alerts@sbi.co.in,alerts@hdfcbank.net,alerts@icicibank.com")
     imap_host: str = Field(default="imap.gmail.com")
     imap_user: str = Field(default="")
     imap_app_password: str = Field(default="")
     imap_poll_interval_seconds: int = Field(default=45, ge=10, le=300)
+    maintenance_interval_seconds: int = Field(default=86400, ge=60)
 
     # Notifications (FCM + Admin Telegram Bot)
     firebase_credentials_path: str = Field(default="")
@@ -75,6 +78,10 @@ class Settings(BaseSettings):
                 continue
             channels.append(int(raw))
         return channels
+
+    @property
+    def upi_alert_sender_list(self) -> List[str]:
+        return [s.strip().lower() for s in self.upi_alert_senders.split(",") if s.strip()]
 
     @field_validator("db_max_page_count")
     @classmethod

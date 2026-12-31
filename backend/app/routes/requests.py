@@ -4,13 +4,25 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.db.database import Database
 from app.deps import AuthContext, get_db, require_auth
+from app.metadata.tmdb import TMDbClient
 
 router = APIRouter(prefix="/api", tags=["requests"])
+
+
+@router.get("/requests/tmdb-search")
+async def search_tmdb_for_request(
+    request: Request,
+    q: str = Query(min_length=1, max_length=120),
+    _auth: AuthContext = Depends(require_auth),
+):
+    tmdb: TMDbClient = request.app.state.tmdb
+    results = await tmdb.search_multi(q)
+    return {"query": q, "results": results}
 
 
 class CreateMovieRequest(BaseModel):
