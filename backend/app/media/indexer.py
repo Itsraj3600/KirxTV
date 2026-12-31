@@ -122,6 +122,15 @@ class MediaIndexer:
             ),
         )
         media_file_id = cur_ins.lastrowid
+        # Auto-fulfill any open movie_requests for this tmdb_id
+        await self.db.conn.execute(
+            """
+            UPDATE movie_requests
+            SET status = 'fulfilled', fulfilled_at = datetime('now')
+            WHERE tmdb_id = ? AND status = 'open';
+            """,
+            (tmdb_id,),
+        )
         await self.db.conn.commit()
         await self.db.rebuild_fts_for_title(tmdb_id)
 

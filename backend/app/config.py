@@ -45,6 +45,23 @@ class Settings(BaseSettings):
     # Local media fallback (dev / tests / future hot-cache)
     local_media_root: str = Field(default="")
 
+    # Billing, Country Pricing & Auto-Verification (Milestone 2)
+    geoip_mmdb_path: str = Field(default="")
+    trial_duration_days: int = Field(default=7, ge=1, le=30)
+    order_ttl_minutes: int = Field(default=30, ge=5, le=120)
+    canada_interac_email: str = Field(default="")
+    india_upi_vpa: str = Field(default="")
+    india_upi_payee_name: str = Field(default="KirxTV")
+    imap_host: str = Field(default="imap.gmail.com")
+    imap_user: str = Field(default="")
+    imap_app_password: str = Field(default="")
+    imap_poll_interval_seconds: int = Field(default=45, ge=10, le=300)
+
+    # Notifications (FCM + Admin Telegram Bot)
+    firebase_credentials_path: str = Field(default="")
+    admin_bot_token: str = Field(default="")
+    admin_chat_id: str = Field(default="")
+
     @property
     def bot_token_list(self) -> List[str]:
         return [t.strip() for t in self.tg_bot_tokens.split(",") if t.strip()]

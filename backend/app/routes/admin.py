@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.billing.service import BillingService
 from app.db.database import Database
 from app.deps import (
     AuthContext,
@@ -104,3 +105,103 @@ async def admin_grant_subscription(
     )
     await db.conn.commit()
     return {"status": "granted", "user_id": body.user_id, "plan_code": body.plan_code}
+
+
+class CreatePromoRequest(BaseModel):
+    code: str = Field(min_length=2, max_length=64)
+    discount_type: Literal["percent", "flat"] = "percent"
+    discount_value: int = Field(gt=0)
+    country_code: Optional[str] = None
+    plan_code: Optional[str] = None
+    first_time_only: bool = False
+    max_uses: int = Field(default=0, ge=0)
+    per_user_limit: int = Field(default=1, ge=1)
+    ends_at: Optional[str] = None
+
+
+class CreateVoucherRequest(BaseModel):
+    plan_code: Literal["mobile", "pro_family"] = "mobile"
+    duration_days: int = Field(default=30, ge=1, le=365)
+
+
+class CreateCampaignRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    subtitle: str = ""
+    banner_image_url: str = ""
+    promo_code_id: Optional[int] = None
+    country_code: Optional[str] = None
+    priority: int = 0
+
+
+@router.post("/orders/{order_code}/approve")
+async def admin_approve_order(
+    order_code: str,
+    request: Request,
+    _admin: AuthContext = Depends(require_admin),
+):
+    billing: BillingService = request.app.state.billing
+    return await billing.approve_order(order_code, source="admin")
+
+
+@router.post("/vouchers")
+async def admin_create_voucher(
+    body: CreateVoucherRequest,
+    request: Request,
+    _admin: AuthContext = Depends(require_admin),
+):
+    billing: BillingService = request.app.state.billing
+    code, vid = await billing.create_voucher(body.plan_code, body.duration_days)
+    return {"id": vid, "code": code, "plan_code": body.plan_code, "duration_days": body.duration_days}
+
+
+@router.post("/promos")
+async def admin_create_promo(
+    body: CreatePromoRequest,
+    _admin: AuthContext = Depends(require_admin),
+    db: Database = Depends(get_db),
+):
+    cur = await db.conn.execute(
+        """
+        INSERT INTO promo_codes (
+            code, discount_type, discount_value, country_code, plan_code,
+            first_time_only, max_uses, per_user_limit, ends_at, is_active
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1);
+        """,
+        (
+            body.code.strip().upper(),
+            body.discount_type,
+            body.discount_value,
+            body.country_code,
+            body.plan_code,
+            1 if body.first_time_only else 0,
+            body.max_uses,
+            body.per_user_limit,
+            body.ends_at,
+        ),
+    )
+    await db.conn.commit()
+    return {"id": cur.lastrowid, "code": body.code.strip().upper()}
+
+
+@router.post("/campaigns")
+async def admin_create_campaign(
+    body: CreateCampaignRequest,
+    _admin: AuthContext = Depends(require_admin),
+    db: Database = Depends(get_db),
+):
+    cur = await db.conn.execute(
+        """
+        INSERT INTO campaigns (title, subtitle, banner_image_url, promo_code_id, country_code, priority, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, 1);
+        """,
+        (
+            body.title,
+            body.subtitle,
+            body.banner_image_url,
+            body.promo_code_id,
+            body.country_code,
+            body.priority,
+        ),
+    )
+    await db.conn.commit()
+    return {"id": cur.lastrowid, "title": body.title}

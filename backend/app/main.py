@@ -7,13 +7,18 @@ from typing import Optional
 
 from fastapi import FastAPI
 
+from app.billing.geoip import GeoIPResolver
+from app.billing.imap_verifier import IMAPWatcher
+from app.billing.service import BillingService
 from app.config import Settings, get_settings
 from app.db.database import Database
 from app.media.base import LocalMediaSource, MediaRegistry
 from app.media.indexer import MediaIndexer
 from app.media.telegram_source import TelegramByteStreamer
 from app.metadata.tmdb import TMDbClient
-from app.routes import admin, auth, discovery, stream
+from app.notifications.admin_bot import AdminTelegramBot
+from app.notifications.fcm import FCMNotifier
+from app.routes import admin, auth, billing, discovery, requests, stream
 from app.security.stream_tokens import ActiveStreamRegistry
 
 
@@ -47,6 +52,14 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         stream_registry = ActiveStreamRegistry(
             active_window_seconds=cfg.stream_active_window_seconds
         )
+        geoip = GeoIPResolver(mmdb_path=cfg.geoip_mmdb_path)
+        billing_svc = BillingService(db=db, settings=cfg)
+        fcm = FCMNotifier(credentials_path=cfg.firebase_credentials_path)
+        admin_bot = AdminTelegramBot(
+            bot_token=cfg.admin_bot_token, chat_id=cfg.admin_chat_id
+        )
+        imap_watcher = IMAPWatcher(db=db, billing=billing_svc, settings=cfg)
+        imap_watcher.start()
 
         app.state.settings = cfg
         app.state.db = db
@@ -54,16 +67,23 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         app.state.tmdb = tmdb
         app.state.indexer = indexer
         app.state.stream_registry = stream_registry
+        app.state.geoip = geoip
+        app.state.billing = billing_svc
+        app.state.fcm = fcm
+        app.state.admin_bot = admin_bot
+        app.state.imap_watcher = imap_watcher
 
         try:
             yield
         finally:
+            await imap_watcher.stop()
+            geoip.close()
             await media_registry.stop_all()
             await db.close()
 
     app = FastAPI(
         title="KirxTV Backend",
-        version="1.0.0-m1",
+        version="1.0.0-m2",
         lifespan=lifespan,
     )
 
@@ -74,6 +94,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(discovery.router)
     app.include_router(stream.router)
+    app.include_router(billing.router)
+    app.include_router(requests.router)
     app.include_router(admin.router)
 
     return app
