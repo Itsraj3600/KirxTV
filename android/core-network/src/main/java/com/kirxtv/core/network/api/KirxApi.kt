@@ -1,0 +1,52 @@
+package com.kirxtv.core.network.api
+
+import com.kirxtv.core.network.model.*
+import retrofit2.http.*
+
+interface KirxApi {
+    @POST("/api/auth/register")
+    suspend fun register(@Body body: RegisterRequest): AuthResponse
+
+    @POST("/api/auth/login")
+    suspend fun login(@Body body: LoginRequest): AuthResponse
+
+    @POST("/api/auth/refresh")
+    suspend fun refresh(@Body body: RefreshRequest): AuthResponse
+
+    @GET("/api/config")
+    suspend fun getConfig(): AppConfigResponse
+
+    @POST("/api/onboarding/taste")
+    suspend fun saveTaste(@Body body: TasteOnboardingRequest): Map<String, String>
+
+    @GET("/api/home")
+    suspend fun getHome(): HomeResponse
+
+    @GET("/api/search")
+    suspend fun search(
+        @Query("q") query: String,
+        @Query("lang") lang: String? = null,
+        @Query("quality") quality: String? = null
+    ): SearchResponse
+
+    @GET("/api/titles/{tmdbId}")
+    suspend fun getTitleDetail(@Path("tmdbId") tmdbId: Int): TitleDetailResponse
+
+    @POST("/api/stream/authorize")
+    suspend fun authorizeStream(@Body body: AuthorizeStreamRequest): AuthorizeStreamResponse
+
+    @POST("/api/progress")
+    suspend fun saveProgress(@Body body: SaveProgressRequest): Map<String, String>
+
+    @GET("/api/upcoming")
+    suspend fun getUpcoming(): UpcomingResponse
+
+    @POST("/api/upcoming/{tmdbId}/remind")
+    suspend fun setReminder(@Path("tmdbId") tmdbId: Int): Map<String, String>
+
+    @GET("/api/requests/tmdb-search")
+    suspend fun searchTmdb(@Query("q") query: String): TmdbSearchResponse
+
+    @POST("/api/requests")
+    suspend fun createRequest(@Body body: CreateMovieRequest): Map<String, String>
+}

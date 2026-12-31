@@ -23,3 +23,12 @@ data/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Android / Gradle
+.gradle/
+android/**/build/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
