@@ -85,6 +85,16 @@
       </div>
 
       <div class="card">
+        <h2>Index Telegram Channels</h2>
+        <div class="row">
+          <input id="idxStart" type="number" value="1" style="width:110px" placeholder="Start ID" />
+          <input id="idxEnd" type="number" value="400" style="width:110px" placeholder="End ID" />
+          <button onclick="triggerIndex()">Start Indexing</button>
+        </div>
+        <div id="indexOut" class="msg"></div>
+      </div>
+
+      <div class="card">
         <h2>Generate Voucher Key</h2>
         <div class="row">
           <select id="vPlan"><option value="mobile">Mobile</option><option value="pro_family">Pro Family</option></select>
@@ -147,6 +157,24 @@
       await fetch(base() + '/api/admin/orders/' + code + '/approve', {
         method: 'POST', headers: { 'Authorization': 'Bearer ' + token }
       });
+      refreshAll();
+    }
+
+    async function triggerIndex() {
+      const out = document.getElementById('indexOut');
+      out.textContent = 'Scanning Telegram channels... please wait.';
+      const r = await fetch(base() + '/api/admin/index/trigger', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          start_id: Number(document.getElementById('idxStart').value) || 1,
+          end_id: Number(document.getElementById('idxEnd').value) || 400
+        })
+      });
+      const d = await r.json();
+      if (!r.ok) { out.textContent = d.detail || 'Indexing failed'; return; }
+      const summary = (d.channels || []).map(c => `${c.chat_id}: +${c.indexed} indexed (${c.duplicates} dup)`).join(' | ');
+      out.textContent = summary || 'Done!';
       refreshAll();
     }
 
