@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KirxTV — Admin Dashboard</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Outfit:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --canvas: #000000; --card: #0B0B0F; --sheet: #14141B; --elevated: #1E1E28;
@@ -12,13 +11,13 @@
       --border: rgba(255,255,255,0.08); --text: #FFF; --muted: rgba(255,255,255,0.68);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: var(--canvas); color: var(--text); font-family: 'Inter', sans-serif; padding: 24px; }
+    body { background: var(--canvas); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 24px; }
     .wrap { max-width: 1080px; margin: 0 auto; }
-    h1, h2 { font-family: 'Outfit', sans-serif; }
+    h1, h2 { font-weight: 700; letter-spacing: -0.02em; }
     header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; margin-bottom: 16px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 16px; }
-    .metric { font-family: 'Outfit', sans-serif; font-size: 28px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+    .metric { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 8px; }
     .bar-bg { background: var(--elevated); height: 10px; border-radius: 8px; overflow: hidden; margin-top: 8px; }
     .bar-fill { background: var(--success); height: 100%; width: 0%; transition: width 0.3s; }
     input, select, button {
@@ -45,7 +44,7 @@
     <div id="loginBox" class="card">
       <h2>Admin Sign In</h2>
       <div class="row">
-        <input id="apiBase" value="http://localhost:8000" placeholder="Backend API URL" />
+        <input id="apiBase" value="" placeholder="Backend API URL (defaults to current origin)" />
         <input id="email" placeholder="Admin Email" />
         <input id="password" type="password" placeholder="Password" />
         <button onclick="adminLogin()">Sign In</button>
@@ -98,7 +97,7 @@
 
   <script>
     let token = '';
-    const base = () => document.getElementById('apiBase').value.replace(/\/$/, '');
+    const base = () => (document.getElementById('apiBase').value.trim() || window.location.origin).replace(/\/$/, '');
 
     async function adminLogin() {
       const r = await fetch(base() + '/api/auth/login', {

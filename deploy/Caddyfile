@@ -2,8 +2,28 @@
     email {$ADMIN_EMAIL}
 }
 
-{$KIRXTV_DOMAIN} {
+{$KIRXTV_DOMAIN:tv.kirxt.xyz} {
     encode zstd gzip
+
+    request_body {
+        max_size 2MB
+    }
+
+    header {
+        -Server
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        Content-Security-Policy "default-src 'self'; img-src 'self' https://image.tmdb.org data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; frame-ancestors 'none';"
+    }
+
+    # Block Admin Dashboard & Admin API from public internet (Tailscale / LAN only)
+    @admin_blocked {
+        path /admin.html /api/admin/*
+        not remote_ip 127.0.0.1 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
+    }
+    respond @admin_blocked 403
 
     # Backend API & Streaming (flush_interval -1 for zero-buffering HTTP 206 streaming)
     handle /api/* {
@@ -15,7 +35,7 @@
         reverse_proxy kirxtv-backend:8000
     }
 
-    # Static Web Portal (Landing + APK Downloads + Admin Dashboard)
+    # Static Web Portal (Landing + APK Downloads)
     handle {
         root * /srv/web-portal
         file_server

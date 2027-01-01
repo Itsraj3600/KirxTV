@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0-m5"
-        val apiBaseUrl = System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() } ?: "http://10.0.2.2:8000"
+        val apiBaseUrl = System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() } ?: "https://tv.kirxt.xyz"
         val offlinePubKey = System.getenv("OFFLINE_PUBLIC_KEY_B64") ?: ""
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "OFFLINE_PUBLIC_KEY_B64", "\"$offlinePubKey\"")

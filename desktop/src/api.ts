@@ -38,7 +38,7 @@ export interface HomeData {
 }
 
 export function getApiBase(): string {
-  return (localStorage.getItem("kirxtv_api_base") || "http://localhost:8000").replace(/\/$/, "");
+  return (localStorage.getItem("kirxtv_api_base") || "https://tv.kirxtv.xyz").replace(/\/$/, "");
 }
 
 export function setApiBase(url: string) {

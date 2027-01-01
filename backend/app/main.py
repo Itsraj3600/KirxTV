@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Optional
+from typing import Deque, Dict, Optional, Tuple
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 logger = logging.getLogger("kirxtv.main")
@@ -120,11 +123,51 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             await media_registry.stop_all()
             await db.close()
 
+    is_prod = cfg.app_env.lower() == "production"
+    if is_prod:
+        cfg.allow_country_override = False
+
     app = FastAPI(
         title="KirxTV Backend",
         version="1.0.0",
         lifespan=lifespan,
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
+        openapi_url=None if is_prod else "/openapi.json",
     )
+
+    # Sliding-window per-IP rate limiter
+    rate_buckets: Dict[Tuple[str, str], Deque[float]] = defaultdict(deque)
+
+    @app.middleware("http")
+    async def rate_limit_middleware(request: Request, call_next):
+        if cfg.rate_limit_enabled:
+            path = request.url.path
+            limit = 0
+            bucket_name = ""
+            if path.startswith("/api/auth/"):
+                limit, bucket_name = 10, "auth"
+            elif path in ("/api/orders", "/api/vouchers/redeem", "/api/promos/validate"):
+                limit, bucket_name = 6, "billing"
+            elif path == "/api/search":
+                limit, bucket_name = 60, "search"
+
+            if limit > 0:
+                xff = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+                client_ip = xff or (request.client.host if request.client else "unknown")
+                key = (client_ip, bucket_name)
+                now = time.monotonic()
+                q = rate_buckets[key]
+                while q and (now - q[0]) > 60.0:
+                    q.popleft()
+                if len(q) >= limit:
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": "RATE_LIMIT_EXCEEDED"},
+                        headers={"Retry-After": "60"},
+                    )
+                q.append(now)
+        return await call_next(request)
 
     app.add_middleware(
         CORSMiddleware,

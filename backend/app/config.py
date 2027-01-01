@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     app_env: str = Field(default="development")
     app_host: str = Field(default="0.0.0.0")
     app_port: int = Field(default=8000)
-    cors_origins: str = Field(default="*")
+    cors_origins: str = Field(default="https://tv.kirxt.xyz,tauri://localhost,http://tauri.localhost")
+    trusted_proxy_cidrs: str = Field(default="127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")
+    rate_limit_enabled: bool = Field(default=True)
 
     # SQLite (<= 1 GB hard cap: 230,000 * 4 KB ~= 920 MB)
     db_path: str = Field(default="./data/kirxtv.db")

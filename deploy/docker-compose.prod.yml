@@ -23,8 +23,8 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      - KIRXTV_DOMAIN=${KIRXTV_DOMAIN:-kirxtv.example.com}
-      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
+      - KIRXTV_DOMAIN=${KIRXTV_DOMAIN:-tv.kirxt.xyz}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@kirxt.xyz}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../web-portal:/srv/web-portal:ro

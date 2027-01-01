@@ -9,7 +9,7 @@
         android:allowBackup="false"
         android:label="KirxTV"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".TvMainActivity"
