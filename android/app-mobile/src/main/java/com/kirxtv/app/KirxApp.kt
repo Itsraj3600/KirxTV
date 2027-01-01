@@ -197,7 +197,7 @@ fun KirxApp(
             }
         }
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Box(modifier = Modifier.fillMaxSize().statusBarsPadding().padding(padding)) {
             when (activeTab) {
                 MainTab.Home -> HomeScreen(api = api, onTitleClick = { selectedTitleId = it })
                 MainTab.Search -> SearchAndRequestScreen(api = api, onTitleClick = { selectedTitleId = it })

@@ -21,7 +21,12 @@ val LocalPureBlackMode = compositionLocalOf { false }
 private val KirxDarkColorScheme = darkColorScheme(
     primary = KirxColors.Accent,
     onPrimary = KirxColors.TextPrimary,
-    secondary = KirxColors.Success,
+    primaryContainer = KirxColors.Accent,
+    onPrimaryContainer = KirxColors.TextPrimary,
+    secondary = KirxColors.Accent,
+    onSecondary = KirxColors.TextPrimary,
+    secondaryContainer = KirxColors.Accent.copy(alpha = 0.22f),
+    onSecondaryContainer = KirxColors.TextPrimary,
     tertiary = KirxColors.Warning,
     background = KirxColors.Canvas,
     onBackground = KirxColors.TextPrimary,
