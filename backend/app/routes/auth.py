@@ -97,10 +97,11 @@ async def register(
     if await cur.fetchone() is not None:
         raise HTTPException(status_code=409, detail="Email already registered")
 
-    # First registered user becomes admin automatically for self-hosted bootstrap
+    # First registered user or configured OWNER_EMAILS gets admin + full Pro Family access
     cur_count = await db.conn.execute("SELECT COUNT(*) FROM users;")
     user_count = (await cur_count.fetchone())[0]
-    role = "admin" if user_count == 0 else "user"
+    is_owner = user_count == 0 or norm_email in settings.owner_email_set
+    role = "admin" if is_owner else "user"
 
     pw_hash = hash_password(body.password)
     cur_ins = await db.conn.execute(
@@ -111,6 +112,19 @@ async def register(
         (norm_email, pw_hash, body.display_name or norm_email.split("@")[0], role),
     )
     user_id = int(cur_ins.lastrowid)
+
+    if is_owner:
+        cur_pro = await db.conn.execute("SELECT id FROM plans WHERE code = 'pro_family';")
+        pro_row = await cur_pro.fetchone()
+        if pro_row is not None:
+            await db.conn.execute(
+                """
+                INSERT INTO subscriptions (user_id, plan_id, status, starts_at, expires_at, source)
+                VALUES (?, ?, 'active', datetime('now'), datetime('now', '+3650 days'), 'admin');
+                """,
+                (user_id, int(pro_row["id"])),
+            )
+
     await db.conn.commit()
 
     client_ip = request.client.host if request.client else ""

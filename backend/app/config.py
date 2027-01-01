@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     cors_origins: str = Field(default="https://tv.kirxt.xyz,tauri://localhost,http://tauri.localhost")
     trusted_proxy_cidrs: str = Field(default="127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16")
     rate_limit_enabled: bool = Field(default=True)
+    owner_emails: str = Field(default="")
 
     # SQLite (<= 1 GB hard cap: 230,000 * 4 KB ~= 920 MB)
     db_path: str = Field(default="./data/kirxtv.db")
@@ -82,6 +83,11 @@ class Settings(BaseSettings):
                 continue
             channels.append(int(raw))
         return channels
+
+    @property
+    def owner_email_set(self) -> set[str]:
+        from app.security.passwords import normalize_email
+        return {normalize_email(e) for e in self.owner_emails.split(",") if e.strip()}
 
     @property
     def cors_origin_list(self) -> List[str]:
