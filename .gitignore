@@ -32,3 +32,8 @@ android/local.properties
 *.aab
 *.keystore
 *.jks
+
+# Desktop (Tauri / Node / Rust)
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/

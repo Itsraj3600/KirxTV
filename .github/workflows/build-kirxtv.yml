@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  RELEASE_VERSION: v1.0.0
+
 jobs:
   backend-tests:
     name: Backend Tests (Python 3.12)
@@ -53,15 +56,92 @@ jobs:
           OFFLINE_PUBLIC_KEY_B64: ${{ secrets.OFFLINE_PUBLIC_KEY_B64 }}
         run: gradle -p android :app-mobile:assembleDebug :app-tv:assembleDebug --stacktrace
 
-      - name: Stage APK artifacts
+      - name: Stage Mobile & TV APKs in versioned folders
         run: |
-          mkdir -p dist-apks
-          cp android/app-mobile/build/outputs/apk/debug/app-mobile-debug.apk dist-apks/KirxTV-Mobile-debug.apk
-          cp android/app-tv/build/outputs/apk/debug/app-tv-debug.apk dist-apks/KirxTV-TV-debug.apk
+          mkdir -p dist/android/${RELEASE_VERSION}
+          mkdir -p dist/tv/${RELEASE_VERSION}
+          cp android/app-mobile/build/outputs/apk/debug/app-mobile-debug.apk dist/android/${RELEASE_VERSION}/KirxTV-Mobile-debug.apk
+          cp android/app-tv/build/outputs/apk/debug/app-tv-debug.apk dist/tv/${RELEASE_VERSION}/KirxTV-TV-debug.apk
 
-      - name: Upload Mobile & TV APKs
+      - name: Upload Android Mobile APK
         uses: actions/upload-artifact@v4
         with:
-          name: kirxtv-debug-apks
-          path: dist-apks/*.apk
+          name: kirxtv-android-${{ env.RELEASE_VERSION }}
+          path: dist/android/${{ env.RELEASE_VERSION }}/KirxTV-Mobile-debug.apk
           retention-days: 14
+
+      - name: Upload Android TV APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirxtv-tv-${{ env.RELEASE_VERSION }}
+          path: dist/tv/${{ env.RELEASE_VERSION }}/KirxTV-TV-debug.apk
+          retention-days: 14
+
+  build-pc-windows:
+    name: Build Windows PC Installer (Tauri v2)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: Build Tauri Windows Installer
+        run: npm run tauri build
+
+      - name: Stage Windows Setup EXE in versioned folder
+        shell: pwsh
+        run: |
+          $outDir = "dist-pc/pc/$env:RELEASE_VERSION"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $exe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
+          Copy-Item $exe.FullName "$outDir/KirxTV-Windows-Setup.exe"
+
+      - name: Upload Windows PC Installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirxtv-pc-${{ env.RELEASE_VERSION }}
+          path: desktop/dist-pc/pc/${{ env.RELEASE_VERSION }}/KirxTV-Windows-Setup.exe
+          retention-days: 14
+
+  package-release:
+    name: Package 3-Folder Release (android / tv / pc)
+    runs-on: ubuntu-latest
+    needs: [build-android-apks, build-pc-windows]
+    steps:
+      - name: Download Android Mobile APK
+        uses: actions/download-artifact@v4
+        with:
+          name: kirxtv-android-${{ env.RELEASE_VERSION }}
+          path: releases/android/${{ env.RELEASE_VERSION }}
+
+      - name: Download Android TV APK
+        uses: actions/download-artifact@v4
+        with:
+          name: kirxtv-tv-${{ env.RELEASE_VERSION }}
+          path: releases/tv/${{ env.RELEASE_VERSION }}
+
+      - name: Download Windows PC Setup EXE
+        uses: actions/download-artifact@v4
+        with:
+          name: kirxtv-pc-${{ env.RELEASE_VERSION }}
+          path: releases/pc/${{ env.RELEASE_VERSION }}
+
+      - name: Upload Organized 3-Folder Release Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirxtv-releases-${{ env.RELEASE_VERSION }}
+          path: releases/
+          retention-days: 30
