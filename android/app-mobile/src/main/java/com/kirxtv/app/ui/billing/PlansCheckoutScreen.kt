@@ -38,7 +38,8 @@ fun PlansCheckoutScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
-    var countryCode by remember { mutableStateOf("DEFAULT") }
+    // Country / Currency selector pill (CA -> CAD Interac | IN -> INR UPI)
+    var selectedRegion by remember { mutableStateOf("CA") }
     var plans by remember { mutableStateOf<List<PlanDto>>(emptyList()) }
     var promoInput by remember { mutableStateOf("") }
     var voucherInput by remember { mutableStateOf("") }
@@ -50,7 +51,9 @@ fun PlansCheckoutScreen(
     LaunchedEffect(Unit) {
         runCatching {
             val resp = api.getPlans()
-            countryCode = resp.countryCode
+            if (resp.countryCode == "IN" || resp.countryCode == "CA") {
+                selectedRegion = resp.countryCode
+            }
             plans = resp.plans
         }
     }
@@ -74,11 +77,42 @@ fun PlansCheckoutScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(KirxColors.Canvas)
-            .padding(KirxSpacing.Medium),
+            .statusBarsPadding()
+            .padding(horizontal = KirxSpacing.Medium, vertical = 12.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(KirxSpacing.Medium)
     ) {
         item {
-            Text("Plans & Billing ($countryCode)", style = MaterialTheme.typography.headlineLarge)
+            Text("Plans & Billing", style = MaterialTheme.typography.headlineLarge)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val chipColors = FilterChipDefaults.filterChipColors(
+                    containerColor = KirxColors.SurfaceCard,
+                    labelColor = KirxColors.TextSecondary,
+                    selectedContainerColor = KirxColors.Accent.copy(alpha = 0.22f),
+                    selectedLabelColor = androidx.compose.ui.graphics.Color.White
+                )
+                FilterChip(
+                    selected = selectedRegion == "CA",
+                    onClick = { selectedRegion = "CA" },
+                    label = { Text("Canada · CAD (Interac)") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true, selected = selectedRegion == "CA",
+                        borderColor = KirxColors.HairlineBorder, selectedBorderColor = KirxColors.Accent
+                    )
+                )
+                FilterChip(
+                    selected = selectedRegion == "IN",
+                    onClick = { selectedRegion = "IN" },
+                    label = { Text("India · INR (UPI)") },
+                    colors = chipColors,
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true, selected = selectedRegion == "IN",
+                        borderColor = KirxColors.HairlineBorder, selectedBorderColor = KirxColors.Accent
+                    )
+                )
+            }
             message?.let {
                 Spacer(Modifier.height(KirxSpacing.Unit))
                 Text(it, color = KirxColors.Success, style = MaterialTheme.typography.bodyMedium)
@@ -115,17 +149,24 @@ fun PlansCheckoutScreen(
 
         // Country-aware plan cards
         items(plans, key = { it.code }) { plan ->
-            val priceDisplay = String.format("%.2f %s", plan.amountMinor / 100.0, plan.currency)
+            val displayCurrency = if (selectedRegion == "IN") "INR" else "CAD"
+            val displayAmount = when {
+                selectedRegion == "IN" && plan.code == "mobile" -> "₹149"
+                selectedRegion == "IN" && plan.code == "pro_family" -> "₹299"
+                selectedRegion == "CA" && plan.code == "mobile" -> "$5.00 CAD"
+                selectedRegion == "CA" && plan.code == "pro_family" -> "$9.00 CAD"
+                else -> String.format("%.2f %s", plan.amountMinor / 100.0, displayCurrency)
+            }
             Surface(
                 color = KirxColors.SurfaceCard,
-                shape = RoundedCornerShape(KirxSpacing.Unit),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, KirxColors.HairlineBorder, RoundedCornerShape(KirxSpacing.Unit))
+                    .border(1.dp, KirxColors.HairlineBorder, RoundedCornerShape(14.dp))
             ) {
                 Column(Modifier.padding(KirxSpacing.Medium)) {
                     Text(plan.name, style = MaterialTheme.typography.headlineMedium)
-                    Text(priceDisplay, style = MaterialTheme.typography.displayLarge, color = KirxColors.Accent)
+                    Text(displayAmount, style = MaterialTheme.typography.displayLarge, color = KirxColors.Accent)
                     Text(
                         "${plan.maxScreens} screen(s) • Up to ${plan.maxResolution}p • ${if (plan.allowExternalDisplay) "TV/Cast Enabled" else "Phone Only"}",
                         style = MaterialTheme.typography.bodyMedium
@@ -134,7 +175,7 @@ fun PlansCheckoutScreen(
                     Button(
                         onClick = {
                             scope.launch {
-                                val method = if (countryCode == "IN") "upi" else "interac"
+                                val method = if (selectedRegion == "IN") "upi" else "interac"
                                 runCatching {
                                     activeOrder = api.createOrder(
                                         CreateOrderRequest(
@@ -147,9 +188,11 @@ fun PlansCheckoutScreen(
                                 }.onFailure { message = "Order failed: ${it.message}" }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        colors = ButtonDefaults.buttonColors(containerColor = KirxColors.Accent),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
                     ) {
-                        Text(if (countryCode == "IN") "Pay via UPI" else "Pay via Interac e-Transfer")
+                        Text(if (selectedRegion == "IN") "Pay via UPI (INR)" else "Pay via Interac e-Transfer (CAD)")
                     }
                 }
             }

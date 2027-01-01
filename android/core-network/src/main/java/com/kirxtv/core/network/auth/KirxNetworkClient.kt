@@ -26,11 +26,11 @@ class TokenStore(context: Context) {
 
     var accessToken: String?
         get() = prefs.getString("access_token", null)
-        set(value) = prefs.edit().putString("access_token", value).apply()
+        set(value) { prefs.edit().putString("access_token", value).commit() }
 
     var refreshToken: String?
         get() = prefs.getString("refresh_token", null)
-        set(value) = prefs.edit().putString("refresh_token", value).apply()
+        set(value) { prefs.edit().putString("refresh_token", value).commit() }
 
     var allowExternalDisplay: Boolean
         get() = prefs.getBoolean("allow_external_display", false)
@@ -83,12 +83,26 @@ object KirxNetworkClient {
 
         val tokenAuthenticator = Authenticator { _, response ->
             if (response.request.header("X-Kirx-Retry") != null) return@Authenticator null
-            val refresh = tokenStore.refreshToken ?: return@Authenticator null
+            val failedBearer = response.request.header("Authorization")?.removePrefix("Bearer ")?.trim()
             synchronized(this) {
-                val refreshed = runCatching {
+                val currentToken = tokenStore.accessToken
+                // If another thread already refreshed the token, retry immediately with the fresh token
+                if (!currentToken.isNullOrBlank() && currentToken != failedBearer) {
+                    return@Authenticator response.request.newBuilder()
+                        .header("Authorization", "Bearer $currentToken")
+                        .header("X-Kirx-Retry", "1")
+                        .build()
+                }
+                val refresh = tokenStore.refreshToken ?: return@Authenticator null
+                val refreshed = try {
                     runBlocking { refreshApi.refresh(RefreshRequest(refresh)) }
-                }.getOrNull() ?: run {
-                    tokenStore.clearSession()
+                } catch (e: retrofit2.HttpException) {
+                    // Only clear session on explicit 401/403 from server, never on network/timeout errors
+                    if (e.code() == 401 || e.code() == 403) {
+                        tokenStore.clearSession()
+                    }
+                    return@Authenticator null
+                } catch (_: Exception) {
                     return@Authenticator null
                 }
                 tokenStore.accessToken = refreshed.accessToken
