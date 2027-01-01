@@ -152,3 +152,55 @@ class MediaIndexer:
             else:
                 duplicates += 1
         return {"indexed": indexed, "duplicates": duplicates}
+
+    async def index_telegram_channel(
+        self,
+        client: Any,
+        chat_id: int,
+        start_id: int = 1,
+        end_id: int = 400,
+    ) -> Dict[str, int]:
+        """Scan a Telegram channel in 200-message batches (bot-compatible via get_messages)."""
+        indexed = 0
+        duplicates = 0
+        skipped = 0
+        batch_size = 200
+        for chunk_start in range(start_id, end_id + 1, batch_size):
+            ids = list(range(chunk_start, min(chunk_start + batch_size, end_id + 1)))
+            try:
+                messages = await client.get_messages(chat_id, ids)
+            except Exception as exc:
+                logger.warning("Channel %s batch %d-%d failed: %s", chat_id, ids[0], ids[-1], exc)
+                continue
+            if not isinstance(messages, list):
+                messages = [messages]
+            for msg in messages:
+                if msg is None or getattr(msg, "empty", False):
+                    continue
+                media = getattr(msg, "video", None) or getattr(msg, "document", None)
+                if media is None:
+                    skipped += 1
+                    continue
+                mime = getattr(media, "mime_type", "") or ""
+                fname = getattr(media, "file_name", "") or getattr(msg, "caption", "") or ""
+                if not fname:
+                    continue
+                if not (mime.startswith("video/") or any(fname.lower().endswith(ext) for ext in (".mkv", ".mp4", ".avi", ".mov", ".webm"))):
+                    skipped += 1
+                    continue
+                res = await self.index_item(
+                    RawMediaItem(
+                        source_type="telegram",
+                        source_ref=f"{chat_id}:{msg.id}",
+                        file_unique_id=str(media.file_unique_id),
+                        file_name=fname,
+                        file_size=int(getattr(media, "file_size", 0) or 0),
+                        mime_type=mime or "video/x-matroska",
+                        duration_sec=int(getattr(media, "duration", 0) or 0),
+                    )
+                )
+                if res["status"] == "indexed":
+                    indexed += 1
+                else:
+                    duplicates += 1
+        return {"chat_id": chat_id, "indexed": indexed, "duplicates": duplicates, "skipped": skipped}

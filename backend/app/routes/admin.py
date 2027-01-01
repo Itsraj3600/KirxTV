@@ -261,3 +261,29 @@ async def admin_create_release(
     )
     await db.conn.commit()
     return {"id": cur.lastrowid, "platform": body.platform, "version_code": body.version_code}
+
+
+class TriggerIndexRequest(BaseModel):
+    start_id: int = Field(default=1, ge=1)
+    end_id: int = Field(default=400, ge=1)
+
+
+@router.post("/index/trigger")
+async def admin_trigger_channel_index(
+    body: TriggerIndexRequest,
+    request: Request,
+    _admin: AuthContext = Depends(require_admin),
+    indexer: MediaIndexer = Depends(get_indexer),
+):
+    tg = request.app.state.media_registry.get("telegram")
+    if tg is None or not getattr(tg, "clients", None):
+        raise HTTPException(status_code=503, detail="Telegram ByteStreamer is not active")
+    client = next(iter(tg.clients.values()))
+    channels = request.app.state.settings.index_channel_list
+    results = []
+    for cid in channels:
+        res = await indexer.index_telegram_channel(
+            client, cid, start_id=body.start_id, end_id=body.end_id
+        )
+        results.append(res)
+    return {"channels": results}
