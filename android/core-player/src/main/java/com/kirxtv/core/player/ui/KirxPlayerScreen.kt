@@ -37,6 +37,7 @@ import com.kirxtv.core.design.theme.KirxSpacing
 import com.kirxtv.core.network.model.MediaFileDto
 import com.kirxtv.core.player.guard.ExternalDisplayGuard
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Native Media3 Player Screen with:
@@ -175,16 +176,15 @@ fun KirxPlayerScreen(
                     detectTapGestures(
                         onTap = { showControls = !showControls },
                         onDoubleTap = { offset ->
-                            if (isLocked) return@detectTapGestures
-                            val delta = if (offset.x < size.width / 2) -10_000L else 10_000L
-                            val target = (exoPlayer.currentPosition + delta).coerceAtLeast(0L)
-                            exoPlayer.seekTo(target)
-                            seekFeedback = if (delta < 0) "-10s" else "+10s"
+                            if (!isLocked) {
+                                val delta = if (offset.x < size.width / 2) -10_000L else 10_000L
+                                val target = (exoPlayer.currentPosition + delta).coerceAtLeast(0L)
+                                exoPlayer.seekTo(target)
+                                seekFeedback = if (delta < 0) "-10s" else "+10s"
+                            }
                         },
                         onPress = {
-                            if (isLocked) return@detectTapGestures
-                            val pressJob = kotlinx.coroutines.coroutineScope {
-                                // Hold for 2x speed
+                            if (!isLocked) {
                                 exoPlayer.playbackParameters = PlaybackParameters(2.0f)
                                 is2xSpeed = true
                                 tryAwaitRelease()
