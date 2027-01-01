@@ -50,11 +50,27 @@ jobs:
         with:
           gradle-version: 8.11.1
 
+      - name: Decode Android Keystore (if configured)
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/kirxtv.jks
+            echo "KEYSTORE_PATH=${GITHUB_WORKSPACE}/android/kirxtv.jks" >> "$GITHUB_ENV"
+          fi
+
       - name: Assemble Debug APKs
         env:
           API_BASE_URL: ${{ secrets.API_BASE_URL }}
           OFFLINE_PUBLIC_KEY_B64: ${{ secrets.OFFLINE_PUBLIC_KEY_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle -p android :app-mobile:assembleDebug :app-tv:assembleDebug --stacktrace
+
+      - name: Cleanup Android Keystore
+        if: always()
+        run: rm -f android/kirxtv.jks
 
       - name: Stage Mobile & TV APKs in versioned folders
         run: |
