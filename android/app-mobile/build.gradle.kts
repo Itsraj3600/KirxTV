@@ -6,8 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val versionsJson = JsonSlurper().parse(rootProject.file("../versions.json")) as Map<*, *>
-val mobileVer = versionsJson["android_mobile"] as Map<*, *>
+val mobileVer = JsonSlurper().parse(file("version.json")) as Map<*, *>
 val mobileVersionCode = (mobileVer["version_code"] as Number).toInt()
 val mobileVersionName = mobileVer["version_name"].toString()
 

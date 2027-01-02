@@ -5,10 +5,6 @@
 {$KIRXTV_DOMAIN:tv.kirxt.xyz} {
     encode zstd gzip
 
-    request_body {
-        max_size 2MB
-    }
-
     header {
         -Server
         Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
@@ -19,14 +15,32 @@
     }
 
     # Block Admin Dashboard & Admin API from public internet (Tailscale / LAN only)
+    # Note: /api/ci/releases/upload is NOT blocked here; it is protected by 64-char CI_RELEASE_SECRET.
     @admin_blocked {
         path /admin.html /api/admin/*
         not remote_ip 127.0.0.1 ::1 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10
     }
     respond @admin_blocked 403
 
-    # Backend API, Streaming & Self-Hosted Binary Downloads
+    # Large binary release uploads (up to 200MB)
+    handle /api/ci/releases/upload {
+        request_body {
+            max_size 200MB
+        }
+        reverse_proxy kirxtv-backend:8000
+    }
+    handle /api/admin/releases/upload {
+        request_body {
+            max_size 200MB
+        }
+        reverse_proxy kirxtv-backend:8000
+    }
+
+    # Standard Backend API & Streaming (2MB body cap + flush_interval -1 for HTTP 206 streaming)
     handle /api/* {
+        request_body {
+            max_size 2MB
+        }
         reverse_proxy kirxtv-backend:8000 {
             flush_interval -1
         }

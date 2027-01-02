@@ -9,6 +9,7 @@ services:
       - ../backend/.env
     environment:
       - DB_PATH=/data/kirxtv.db
+      - RELEASES_DIR=/data/releases
     volumes:
       - kirxtv_data:/data
     networks:

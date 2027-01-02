@@ -25,9 +25,6 @@ jobs:
       android_mobile: ${{ steps.filter.outputs.android_mobile }}
       android_tv: ${{ steps.filter.outputs.android_tv }}
       desktop: ${{ steps.filter.outputs.desktop }}
-      mobile_ver: ${{ steps.vers.outputs.mobile_ver }}
-      tv_ver: ${{ steps.vers.outputs.tv_ver }}
-      desktop_ver: ${{ steps.vers.outputs.desktop_ver }}
     steps:
       - uses: actions/checkout@v4
 
@@ -42,23 +39,13 @@ jobs:
               - 'android/core-*/**'
               - 'android/gradle/**'
               - 'android/*.gradle.kts'
-              - 'versions.json'
             android_tv:
               - 'android/app-tv/**'
               - 'android/core-*/**'
               - 'android/gradle/**'
               - 'android/*.gradle.kts'
-              - 'versions.json'
             desktop:
               - 'desktop/**'
-              - 'versions.json'
-
-      - name: Read Independent Platform Versions
-        id: vers
-        run: |
-          echo "mobile_ver=$(python3 -c 'import json; print(json.load(open("versions.json"))["android_mobile"]["version_name"])')" >> "$GITHUB_OUTPUT"
-          echo "tv_ver=$(python3 -c 'import json; print(json.load(open("versions.json"))["android_tv"]["version_name"])')" >> "$GITHUB_OUTPUT"
-          echo "desktop_ver=$(python3 -c 'import json; print(json.load(open("versions.json"))["desktop"]["version_name"])')" >> "$GITHUB_OUTPUT"
 
   backend-tests:
     name: Backend Tests (Python 3.12)
@@ -79,12 +66,22 @@ jobs:
       - run: pytest -v
 
   build-android-mobile:
-    name: Build Android Mobile APK (v${{ needs.changes.outputs.mobile_ver }})
+    name: Build & Publish Android Mobile APK
     needs: changes
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'android_mobile')) || (github.event_name == 'push' && needs.changes.outputs.android_mobile == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read Mobile version.json
+        id: ver
+        run: |
+          python3 -c '
+          import json
+          d = json.load(open("android/app-mobile/version.json"))
+          with open("'"$GITHUB_OUTPUT"'", "a") as f:
+              for k in ("version_name", "version_code", "min_supported_code", "changelog"):
+                  f.write(f"{k}={d[k]}\n")
+          '
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -111,24 +108,48 @@ jobs:
       - name: Cleanup Keystore
         if: always()
         run: rm -f android/kirxtv.jks
-      - name: Stage & Upload Mobile APK
+      - name: Stage Mobile APK
         run: |
-          VER="${{ needs.changes.outputs.mobile_ver }}"
+          VER="${{ steps.ver.outputs.version_name }}"
           mkdir -p dist/android/v${VER}
           cp android/app-mobile/build/outputs/apk/debug/app-mobile-debug.apk dist/android/v${VER}/KirxTV-Mobile-v${VER}.apk
+      - name: Auto-Publish to tv.kirxt.xyz
+        if: ${{ secrets.CI_RELEASE_SECRET != '' }}
+        env:
+          CI_RELEASE_SECRET: ${{ secrets.CI_RELEASE_SECRET }}
+        run: |
+          VER="${{ steps.ver.outputs.version_name }}"
+          curl -fS -X POST "https://tv.kirxt.xyz/api/ci/releases/upload" \
+            -H "Authorization: Bearer ${CI_RELEASE_SECRET}" \
+            -F "platform=android_mobile" \
+            -F "version_code=${{ steps.ver.outputs.version_code }}" \
+            -F "version_name=${VER}" \
+            -F "min_supported_code=${{ steps.ver.outputs.min_supported_code }}" \
+            -F "changelog=${{ steps.ver.outputs.changelog }}" \
+            -F "file=@dist/android/v${VER}/KirxTV-Mobile-v${VER}.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: kirxtv-android-v${{ needs.changes.outputs.mobile_ver }}
-          path: dist/android/v${{ needs.changes.outputs.mobile_ver }}/KirxTV-Mobile-v${{ needs.changes.outputs.mobile_ver }}.apk
+          name: kirxtv-android-v${{ steps.ver.outputs.version_name }}
+          path: dist/android/v${{ steps.ver.outputs.version_name }}/KirxTV-Mobile-v${{ steps.ver.outputs.version_name }}.apk
           retention-days: 14
 
   build-android-tv:
-    name: Build Android TV APK (v${{ needs.changes.outputs.tv_ver }})
+    name: Build & Publish Android TV APK
     needs: changes
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'android_tv')) || (github.event_name == 'push' && needs.changes.outputs.android_tv == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Read TV version.json
+        id: ver
+        run: |
+          python3 -c '
+          import json
+          d = json.load(open("android/app-tv/version.json"))
+          with open("'"$GITHUB_OUTPUT"'", "a") as f:
+              for k in ("version_name", "version_code", "min_supported_code", "changelog"):
+                  f.write(f"{k}={d[k]}\n")
+          '
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -154,19 +175,33 @@ jobs:
       - name: Cleanup Keystore
         if: always()
         run: rm -f android/kirxtv.jks
-      - name: Stage & Upload TV APK
+      - name: Stage TV APK
         run: |
-          VER="${{ needs.changes.outputs.tv_ver }}"
+          VER="${{ steps.ver.outputs.version_name }}"
           mkdir -p dist/tv/v${VER}
           cp android/app-tv/build/outputs/apk/debug/app-tv-debug.apk dist/tv/v${VER}/KirxTV-TV-v${VER}.apk
+      - name: Auto-Publish to tv.kirxt.xyz
+        if: ${{ secrets.CI_RELEASE_SECRET != '' }}
+        env:
+          CI_RELEASE_SECRET: ${{ secrets.CI_RELEASE_SECRET }}
+        run: |
+          VER="${{ steps.ver.outputs.version_name }}"
+          curl -fS -X POST "https://tv.kirxt.xyz/api/ci/releases/upload" \
+            -H "Authorization: Bearer ${CI_RELEASE_SECRET}" \
+            -F "platform=android_tv" \
+            -F "version_code=${{ steps.ver.outputs.version_code }}" \
+            -F "version_name=${VER}" \
+            -F "min_supported_code=${{ steps.ver.outputs.min_supported_code }}" \
+            -F "changelog=${{ steps.ver.outputs.changelog }}" \
+            -F "file=@dist/tv/v${VER}/KirxTV-TV-v${VER}.apk"
       - uses: actions/upload-artifact@v4
         with:
-          name: kirxtv-tv-v${{ needs.changes.outputs.tv_ver }}
-          path: dist/tv/v${{ needs.changes.outputs.tv_ver }}/KirxTV-TV-v${{ needs.changes.outputs.tv_ver }}.apk
+          name: kirxtv-tv-v${{ steps.ver.outputs.version_name }}
+          path: dist/tv/v${{ steps.ver.outputs.version_name }}/KirxTV-TV-v${{ steps.ver.outputs.version_name }}.apk
           retention-days: 14
 
   build-pc-windows:
-    name: Build Windows PC Installer (v${{ needs.changes.outputs.desktop_ver }})
+    name: Build & Publish Windows PC Installer
     needs: changes
     if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.platform == 'all' || inputs.platform == 'desktop')) || (github.event_name == 'push' && needs.changes.outputs.desktop == 'true') }}
     runs-on: windows-latest
@@ -175,6 +210,18 @@ jobs:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
+      - name: Read Desktop version.json & Sync tauri.conf.json
+        id: ver
+        shell: pwsh
+        run: |
+          $v = Get-Content version.json -Raw | ConvertFrom-Json
+          Add-Content $env:GITHUB_OUTPUT "version_name=$($v.version_name)"
+          Add-Content $env:GITHUB_OUTPUT "version_code=$($v.version_code)"
+          Add-Content $env:GITHUB_OUTPUT "min_supported_code=$($v.min_supported_code)"
+          Add-Content $env:GITHUB_OUTPUT "changelog=$($v.changelog)"
+          $cfg = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $cfg.version = $v.version_name
+          $cfg | ConvertTo-Json -Depth 10 | Set-Content src-tauri/tauri.conf.json -Encoding UTF8
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -184,13 +231,29 @@ jobs:
       - name: Stage Windows Setup EXE
         shell: pwsh
         run: |
-          $ver = "${{ needs.changes.outputs.desktop_ver }}"
+          $ver = "${{ steps.ver.outputs.version_name }}"
           $outDir = "dist-pc/pc/v$ver"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $exe = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter "*-setup.exe" | Select-Object -First 1
           Copy-Item $exe.FullName "$outDir/KirxTV-Windows-v$ver-Setup.exe"
+      - name: Auto-Publish to tv.kirxt.xyz
+        if: ${{ secrets.CI_RELEASE_SECRET != '' }}
+        shell: pwsh
+        env:
+          CI_RELEASE_SECRET: ${{ secrets.CI_RELEASE_SECRET }}
+        run: |
+          $ver = "${{ steps.ver.outputs.version_name }}"
+          $filePath = "dist-pc/pc/v$ver/KirxTV-Windows-v$ver-Setup.exe"
+          curl.exe -fS -X POST "https://tv.kirxt.xyz/api/ci/releases/upload" `
+            -H "Authorization: Bearer $env:CI_RELEASE_SECRET" `
+            -F "platform=desktop" `
+            -F "version_code=${{ steps.ver.outputs.version_code }}" `
+            -F "version_name=$ver" `
+            -F "min_supported_code=${{ steps.ver.outputs.min_supported_code }}" `
+            -F "changelog=${{ steps.ver.outputs.changelog }}" `
+            -F "file=@$filePath"
       - uses: actions/upload-artifact@v4
         with:
-          name: kirxtv-pc-v${{ needs.changes.outputs.desktop_ver }}
-          path: desktop/dist-pc/pc/v${{ needs.changes.outputs.desktop_ver }}/KirxTV-Windows-v${{ needs.changes.outputs.desktop_ver }}-Setup.exe
+          name: kirxtv-pc-v${{ steps.ver.outputs.version_name }}
+          path: desktop/dist-pc/pc/v${{ steps.ver.outputs.version_name }}/KirxTV-Windows-v${{ steps.ver.outputs.version_name }}-Setup.exe
           retention-days: 14

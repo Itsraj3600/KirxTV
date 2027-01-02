@@ -7,8 +7,9 @@ This repository uses a strict two-machine split to keep development fast and pro
 - **Rules:**
   - **Never** commit real secrets, `.env` files, or `.jks` keystores.
   - **Never** run production Docker containers or host live services on this PC.
-  - **Only** bump the version in `versions.json` for the specific platform modified (`android_mobile`, `android_tv`, or `desktop`).
-  - Push all verified changes to `origin/main`; GitHub Actions automatically builds changed platform binaries (`APK` / `EXE`).
+  - **Only** bump the version in the specific platform's `version.json` (`android/app-mobile/version.json`, `android/app-tv/version.json`, `desktop/version.json`); never bump untouched platforms.
+  - **NEVER** restyle or overwrite `web-portal/index.html` — it is user-maintained.
+  - Push all verified changes to `origin/main`; GitHub Actions automatically builds changed platform binaries (`APK` / `EXE`) and publishes them to `tv.kirxt.xyz`.
 
 ## 2. Homelab Server — Production Host (Auto-Pull / Host Only)
 - **Role:** Runs the live Docker stack (`kirxtv-backend` + Caddy / Cloudflare Tunnel + nightly SQLite `.backup`) serving `https://tv.kirxt.xyz`.

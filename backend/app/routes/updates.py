@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from pathlib import Path
 from typing import Any, Dict, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 
 from app.db.database import Database
@@ -103,3 +105,96 @@ async def redirect_latest_pc(db: Database = Depends(get_db)):
     if latest is None:
         raise HTTPException(status_code=404, detail="No Windows PC release published yet")
     return RedirectResponse(url=latest["apk_url"], status_code=302)
+
+
+async def save_release_upload(
+    *,
+    db: Database,
+    releases_dir: str,
+    platform: str,
+    version_code: int,
+    version_name: str,
+    min_supported_code: Optional[int],
+    changelog: str,
+    file: UploadFile,
+) -> Dict[str, Any]:
+    raw_name = Path(file.filename or f"kirxtv-{platform}-{version_name}.bin").name
+    safe_name = "".join(c for c in raw_name if c.isalnum() or c in "._-")
+    if not safe_name:
+        safe_name = f"kirxtv-{platform}-v{version_name}.bin"
+
+    base_dir = Path(releases_dir).resolve() / platform
+    base_dir.mkdir(parents=True, exist_ok=True)
+    dest = base_dir / safe_name
+
+    sha = hashlib.sha256()
+    total_size = 0
+    with dest.open("wb") as out:
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+            sha.update(chunk)
+            total_size += len(chunk)
+
+    digest = sha.hexdigest()
+    eff_min_code = min_supported_code if min_supported_code is not None else version_code
+    apk_url = f"/downloads/{platform}/{safe_name}"
+
+    cur = await db.conn.execute(
+        """
+        INSERT INTO app_releases (
+            platform, version_code, version_name, apk_url, sha256,
+            file_size_bytes, min_supported_code, changelog
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+        """,
+        (platform, version_code, version_name, apk_url, digest, total_size, eff_min_code, changelog),
+    )
+    await db.conn.commit()
+    return {
+        "id": cur.lastrowid,
+        "platform": platform,
+        "version_code": version_code,
+        "version_name": version_name,
+        "apk_url": apk_url,
+        "sha256": digest,
+        "file_size_bytes": total_size,
+        "min_supported_code": eff_min_code,
+    }
+
+
+@router.post("/api/ci/releases/upload")
+async def ci_upload_release(
+    request: Request,
+    authorization: Optional[str] = Header(default=None, alias="Authorization"),
+    platform: Literal["android_mobile", "android_tv", "desktop"] = Form(...),
+    version_code: int = Form(..., gt=0),
+    version_name: str = Form(..., min_length=1, max_length=32),
+    min_supported_code: Optional[int] = Form(default=None),
+    changelog: str = Form(default=""),
+    file: UploadFile = File(...),
+    db: Database = Depends(get_db),
+):
+    """GitHub Actions CI release uploader protected by CI_RELEASE_SECRET."""
+    secret = request.app.state.settings.ci_release_secret.strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="CI_RELEASE_SECRET is not configured")
+
+    provided = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[7:].strip()
+
+    if not provided or not hmac.compare_digest(provided, secret):
+        raise HTTPException(status_code=401, detail="Invalid CI release secret")
+
+    return await save_release_upload(
+        db=db,
+        releases_dir=request.app.state.settings.releases_dir,
+        platform=platform,
+        version_code=version_code,
+        version_name=version_name,
+        min_supported_code=min_supported_code,
+        changelog=changelog,
+        file=file,
+    )

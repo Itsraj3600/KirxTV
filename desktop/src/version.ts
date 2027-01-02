@@ -1,4 +1,4 @@
-import versions from "../../versions.json";
+import versionInfo from "../version.json";
 
-export const DESKTOP_VERSION_NAME: string = versions.desktop.version_name;
-export const DESKTOP_VERSION_CODE: number = versions.desktop.version_code;
+export const DESKTOP_VERSION_NAME: string = versionInfo.version_name;
+export const DESKTOP_VERSION_CODE: number = versionInfo.version_code;
