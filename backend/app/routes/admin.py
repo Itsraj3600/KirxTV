@@ -287,3 +287,91 @@ async def admin_trigger_channel_index(
         )
         results.append(res)
     return {"channels": results}
+
+
+@router.post("/resync-metadata")
+async def admin_resync_metadata(
+    request: Request,
+    _admin: AuthContext = Depends(require_admin),
+    db: Database = Depends(get_db),
+):
+    """Re-parse and re-resolve titles with missing posters or synthetic IDs via TMDb, merging duplicates."""
+    import json
+    from app.metadata.parser import parse_filename
+
+    tmdb = request.app.state.tmdb
+    cur = await db.conn.execute(
+        """
+        SELECT t.tmdb_id, t.title, MIN(mf.file_name) AS sample_file
+        FROM titles t
+        LEFT JOIN media_files mf ON mf.tmdb_id = t.tmdb_id
+        WHERE t.poster_path = '' OR t.poster_path IS NULL OR t.tmdb_id >= 900000000
+        GROUP BY t.tmdb_id;
+        """
+    )
+    rows = await cur.fetchall()
+    updated = 0
+    merged = 0
+
+    for row in rows:
+        old_id = int(row["tmdb_id"])
+        source_name = row["sample_file"] or row["title"]
+        parsed = parse_filename(source_name)
+        meta = await tmdb.resolve_title(
+            title=parsed.title, year=parsed.year, media_type=parsed.media_type
+        )
+        new_id = int(meta["tmdb_id"])
+
+        await db.conn.execute(
+            """
+            INSERT INTO titles (
+                tmdb_id, media_type, title, original_title, overview, release_date,
+                poster_path, backdrop_path, vote_average, genres_json, languages_json,
+                cast_json, trailer_youtube_key, similar_tmdb_ids_json, is_upcoming,
+                available_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, datetime('now'), datetime('now'))
+            ON CONFLICT(tmdb_id) DO UPDATE SET
+                title = excluded.title,
+                original_title = excluded.original_title,
+                overview = excluded.overview,
+                release_date = excluded.release_date,
+                poster_path = excluded.poster_path,
+                backdrop_path = excluded.backdrop_path,
+                vote_average = excluded.vote_average,
+                genres_json = excluded.genres_json,
+                cast_json = excluded.cast_json,
+                trailer_youtube_key = excluded.trailer_youtube_key,
+                updated_at = datetime('now');
+            """,
+            (
+                new_id,
+                meta["media_type"],
+                meta["title"],
+                meta.get("original_title", meta["title"]),
+                meta.get("overview", ""),
+                meta.get("release_date", ""),
+                meta.get("poster_path", ""),
+                meta.get("backdrop_path", ""),
+                float(meta.get("vote_average", 0.0)),
+                json.dumps(meta.get("genres", [])),
+                json.dumps(parsed.languages or meta.get("languages", [])),
+                json.dumps(meta.get("cast", [])),
+                meta.get("trailer_youtube_key", ""),
+                json.dumps(meta.get("similar_tmdb_ids", [])),
+            ),
+        )
+
+        if new_id != old_id:
+            await db.conn.execute(
+                "UPDATE media_files SET tmdb_id = ? WHERE tmdb_id = ?;", (new_id, old_id)
+            )
+            await db.conn.execute("DELETE FROM media_fts WHERE tmdb_id = ?;", (old_id,))
+            await db.conn.execute("DELETE FROM titles WHERE tmdb_id = ?;", (old_id,))
+            merged += 1
+        else:
+            updated += 1
+
+        await db.conn.commit()
+        await db.rebuild_fts_for_title(new_id)
+
+    return {"scanned": len(rows), "updated": updated, "merged": merged}

@@ -16,6 +16,8 @@ from app.main import create_app
 @pytest_asyncio.fixture
 async def m2_app(tmp_path: Path):
     settings = Settings(
+        _env_file=None,
+        app_env="development",
         db_path=str(tmp_path / "kirxtv_m2.db"),
         allow_country_override=True,
         jwt_secret="test-jwt-secret-32-chars-minimum-len",

@@ -11,6 +11,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
@@ -18,12 +20,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import com.kirxtv.core.design.components.KirxPosterCard
 import com.kirxtv.core.design.theme.KirxColors
 import com.kirxtv.core.design.theme.KirxSpacing
 import com.kirxtv.core.network.api.KirxApi
@@ -39,29 +41,44 @@ fun SearchAndRequestScreen(
     onTitleClick: (Int) -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
     var query by remember { mutableStateOf("") }
     var selectedQuality by remember { mutableStateOf<String?>(null) }
     var selectedLang by remember { mutableStateOf<String?>(null) }
     var showRequestTab by remember { mutableStateOf(false) }
 
+    var loading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var trendingFallback by remember { mutableStateOf<List<TitleDto>>(emptyList()) }
     var catalogResults by remember { mutableStateOf<List<TitleDto>>(emptyList()) }
     var tmdbResults by remember { mutableStateOf<List<TmdbSearchItemDto>>(emptyList()) }
     var requestedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var retryNonce by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(query, selectedQuality, selectedLang, showRequestTab) {
+    LaunchedEffect(Unit) {
+        runCatching { trendingFallback = api.getHome().trending }
+    }
+
+    LaunchedEffect(query, selectedQuality, selectedLang, showRequestTab, retryNonce) {
+        searchError = null
         if (query.isBlank()) {
             catalogResults = emptyList()
             tmdbResults = emptyList()
+            loading = false
             return@LaunchedEffect
         }
+        loading = true
         delay(220L)
         if (showRequestTab) {
-            runCatching { tmdbResults = api.searchTmdb(query).results }
+            runCatching { api.searchTmdb(query).results }
+                .onSuccess { tmdbResults = it }
+                .onFailure { searchError = "TMDb search failed: ${it.message}" }
         } else {
-            runCatching {
-                catalogResults = api.search(query, lang = selectedLang, quality = selectedQuality).results
-            }
+            runCatching { api.search(query, lang = selectedLang, quality = selectedQuality).results }
+                .onSuccess { catalogResults = it }
+                .onFailure { searchError = "Search failed: ${it.message}" }
         }
+        loading = false
     }
 
     val chipColors = FilterChipDefaults.filterChipColors(
@@ -89,6 +106,11 @@ fun SearchAndRequestScreen(
                 )
             },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                keyboard?.hide()
+                retryNonce++
+            }),
             shape = RoundedCornerShape(28.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = KirxColors.Accent,
@@ -164,7 +186,24 @@ fun SearchAndRequestScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        if (!showRequestTab) {
+        if (loading) {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = KirxColors.Accent)
+            }
+        } else if (searchError != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(searchError!!, color = KirxColors.Accent, style = MaterialTheme.typography.bodyMedium)
+                Button(
+                    onClick = { retryNonce++ },
+                    colors = ButtonDefaults.buttonColors(containerColor = KirxColors.Accent)
+                ) { Text("Retry") }
+            }
+        } else if (!showRequestTab) {
+            val gridItems = if (query.isBlank()) trendingFallback else catalogResults
             if (query.isNotBlank() && catalogResults.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     TextButton(onClick = { showRequestTab = true }) {
@@ -172,25 +211,29 @@ fun SearchAndRequestScreen(
                     }
                 }
             } else {
-                // 3-column 2:3 cinematic poster grid
+                if (query.isBlank() && trendingFallback.isNotEmpty()) {
+                    Text(
+                        "Popular on KirxTV",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = KirxColors.TextSecondary,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+                // 3-column 2:3 cinematic poster grid with KirxPosterCard fallback
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    items(catalogResults, key = { it.tmdbId }) { item ->
+                    items(gridItems, key = { it.tmdbId }) { item ->
                         Column(modifier = Modifier.clickable { onTitleClick(item.tmdbId) }) {
-                            AsyncImage(
-                                model = item.fullPosterUrl(),
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(KirxColors.SurfaceCard)
-                                    .border(1.dp, KirxColors.HairlineBorder, RoundedCornerShape(10.dp))
+                            KirxPosterCard(
+                                title = item.title,
+                                posterUrl = item.fullPosterUrl(),
+                                year = item.releaseDate,
+                                rating = item.voteAverage,
+                                modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(

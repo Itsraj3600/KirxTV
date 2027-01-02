@@ -30,5 +30,6 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.material3)
     implementation(libs.androidx.palette)
+    implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.android)
 }

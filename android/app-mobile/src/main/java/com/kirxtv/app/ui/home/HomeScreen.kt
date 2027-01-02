@@ -32,6 +32,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.kirxtv.core.design.components.KirxPosterCard
 import com.kirxtv.core.design.theme.KirxColors
 import com.kirxtv.core.design.theme.KirxSpacing
 import com.kirxtv.core.design.theme.LocalPureBlackMode
@@ -313,59 +314,22 @@ private fun CinematicPosterRail(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(titles, key = { it.tmdbId }) { title ->
+                val progressPct = if (showProgress && title.progress != null && title.progress!!.durationMs > 0) {
+                    (title.progress!!.positionMs.toFloat() / title.progress!!.durationMs.toFloat()).coerceIn(0.05f, 1f)
+                } else null
                 Column(
                     modifier = Modifier
                         .width(128.dp)
                         .clickable { onTitleClick(title.tmdbId) }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(128.dp)
-                            .height(192.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(KirxColors.SurfaceCard)
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-                    ) {
-                        AsyncImage(
-                            model = title.fullPosterUrl(),
-                            contentDescription = title.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (title.voteAverage > 0.0) {
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.72f),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                            ) {
-                                Text(
-                                    text = "★ ${String.format("%.1f", title.voteAverage)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = KirxColors.Warning,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                        if (showProgress && title.progress != null && title.progress!!.durationMs > 0) {
-                            val pct = (title.progress!!.positionMs.toFloat() / title.progress!!.durationMs.toFloat()).coerceIn(0.05f, 1f)
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .background(Color.White.copy(alpha = 0.25f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(pct)
-                                        .background(KirxColors.Accent)
-                                )
-                            }
-                        }
-                    }
+                    KirxPosterCard(
+                        title = title.title,
+                        posterUrl = title.fullPosterUrl(),
+                        year = title.releaseDate,
+                        rating = title.voteAverage,
+                        progressFraction = progressPct,
+                        modifier = Modifier.width(128.dp).height(192.dp)
+                    )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = title.title,

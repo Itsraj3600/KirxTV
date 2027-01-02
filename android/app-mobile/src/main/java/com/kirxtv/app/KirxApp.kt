@@ -111,6 +111,9 @@ fun KirxApp(
             availableFiles = detail.files,
             currentFileId = file.id,
             allowExternalDisplay = tokenStore.allowExternalDisplay,
+            overview = detail.overview,
+            cast = detail.cast,
+            genres = detail.genres,
             onAuthorizeFile = { fileId ->
                 runCatching {
                     val auth = api.authorizeStream(AuthorizeStreamRequest(fileId))

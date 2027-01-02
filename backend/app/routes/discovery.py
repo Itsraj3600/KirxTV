@@ -171,10 +171,23 @@ async def search_catalog(
     limit: int = Query(default=25, ge=1, le=100),
     db: Database = Depends(get_db),
 ):
-    """<5 ms FTS5 instant search with optional language and quality filters."""
-    fts_expr = _build_fts_query(q)
-    params: List[Any] = []
+    """<5 ms FTS5 instant search with LIKE + space/hyphen-normalized fallback."""
+    cleaned_q = q.strip()
+    fts_expr = _build_fts_query(cleaned_q)
+    seen_ids: set[int] = set()
+    results: List[Dict[str, Any]] = []
 
+    def _apply_filters(sql: str, params: List[Any]) -> tuple[str, List[Any]]:
+        if quality:
+            sql += " AND mf.quality = ?"
+            params.append(quality)
+        if lang:
+            sql += " AND (LOWER(mf.audio_langs_json) LIKE ? OR LOWER(t.languages_json) LIKE ?)"
+            like = f"%{lang.lower()}%"
+            params.extend([like, like])
+        return sql, params
+
+    # 1. FTS5 search first
     if fts_expr:
         sql = """
         SELECT DISTINCT t.*
@@ -183,28 +196,50 @@ async def search_catalog(
         LEFT JOIN media_files mf ON mf.tmdb_id = t.tmdb_id
         WHERE media_fts MATCH ?
         """
-        params.append(fts_expr)
-    else:
+        params: List[Any] = [fts_expr]
+        sql, params = _apply_filters(sql, params)
+        sql += " ORDER BY t.vote_average DESC, t.updated_at DESC LIMIT ?;"
+        params.append(limit)
+        cur = await db.conn.execute(sql, params)
+        for r in await cur.fetchall():
+            tid = int(r["tmdb_id"])
+            if tid not in seen_ids:
+                seen_ids.add(tid)
+                results.append(_serialize_title(r))
+
+    # 2. LIKE + space/hyphen-stripped fallback if FTS returned < 10 results (or empty query)
+    if len(results) < min(10, limit):
         sql = """
         SELECT DISTINCT t.*
         FROM titles t
         LEFT JOIN media_files mf ON mf.tmdb_id = t.tmdb_id
         WHERE 1=1
         """
+        params = []
+        if cleaned_q:
+            like_q = f"%{cleaned_q.lower()}%"
+            norm_q = f"%{re.sub(r'[\\s\\-_.:]+', '', cleaned_q.lower())}%"
+            sql += """
+            AND (
+                LOWER(t.title) LIKE ?
+                OR LOWER(t.original_title) LIKE ?
+                OR LOWER(mf.file_name) LIKE ?
+                OR REPLACE(REPLACE(REPLACE(LOWER(t.title), ' ', ''), '-', ''), ':', '') LIKE ?
+            )
+            """
+            params.extend([like_q, like_q, like_q, norm_q])
+        sql, params = _apply_filters(sql, params)
+        sql += " ORDER BY t.vote_average DESC, t.updated_at DESC LIMIT ?;"
+        params.append(limit)
+        cur = await db.conn.execute(sql, params)
+        for r in await cur.fetchall():
+            tid = int(r["tmdb_id"])
+            if tid not in seen_ids:
+                seen_ids.add(tid)
+                results.append(_serialize_title(r))
+                if len(results) >= limit:
+                    break
 
-    if quality:
-        sql += " AND mf.quality = ?"
-        params.append(quality)
-    if lang:
-        sql += " AND (LOWER(mf.audio_langs_json) LIKE ? OR LOWER(t.languages_json) LIKE ?)"
-        like = f"%{lang.lower()}%"
-        params.extend([like, like])
-
-    sql += " ORDER BY t.vote_average DESC, t.updated_at DESC LIMIT ?;"
-    params.append(limit)
-
-    cur = await db.conn.execute(sql, params)
-    results = [_serialize_title(r) for r in await cur.fetchall()]
     return {"query": q, "count": len(results), "results": results}
 
 

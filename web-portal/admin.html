@@ -90,6 +90,7 @@
           <input id="idxStart" type="number" value="1" style="width:110px" placeholder="Start ID" />
           <input id="idxEnd" type="number" value="400" style="width:110px" placeholder="End ID" />
           <button onclick="triggerIndex()">Start Indexing</button>
+          <button class="secondary" onclick="resyncMetadata()">Fix Missing Posters &amp; Names</button>
         </div>
         <div id="indexOut" class="msg"></div>
       </div>
@@ -157,6 +158,20 @@
       await fetch(base() + '/api/admin/orders/' + code + '/approve', {
         method: 'POST', headers: { 'Authorization': 'Bearer ' + token }
       });
+      refreshAll();
+    }
+
+    async function resyncMetadata() {
+      const out = document.getElementById('indexOut');
+      out.textContent = 'Re-syncing missing posters & titles via TMDb...';
+      const r = await fetch(base() + '/api/admin/resync-metadata', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const d = await r.json();
+      out.textContent = r.ok
+        ? `Resynced ${d.scanned} titles (${d.updated} updated, ${d.merged} merged).`
+        : (d.detail || 'Resync failed');
       refreshAll();
     }
 

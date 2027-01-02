@@ -1,4 +1,8 @@
-"""Filename parser for quality, language, codec, year, and TV season/episode."""
+"""Filename parser for quality, language, codec, year, and TV season/episode.
+
+Aggressively strips Telegram channel junk (@usernames, URLs, release brackets,
+piracy site tags, emojis, and trailing release group tags) before extracting title.
+"""
 
 from __future__ import annotations
 
@@ -38,11 +42,31 @@ SEASON_EP_RE = re.compile(
 )
 YEAR_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
 EXT_RE = re.compile(r"\.(mkv|mp4|avi|mov|webm|m4v)$", re.I)
+
+# Aggressive Telegram & piracy-site junk stripping
+URL_RE = re.compile(r"(https?://\S+|www\.[^\s]+|t\.me/\S+)", re.I)
+USERNAME_RE = re.compile(r"@[A-Za-z0-9_]+")
+LEADING_BRACKETS_RE = re.compile(r"^\s*(?:[\[\(【][^\]\)】]{1,40}[\]\)】]\s*)+")
+SITE_JUNK_RE = re.compile(
+    r"\b(1tamilmv|tamilmv|hdhub4u|vegamovies|filmyzilla|mkvcinemas|cine3600|cine360|"
+    r"telegram|join|bollyflix|moviesmod|katmoviehd|worldfree4u|pagalworld|mp4moviez|"
+    r"skymovieshd|9xmovies|khatrimaza|filmywap|desiremovies|downloadhub|jalshamoviez)\b",
+    re.I,
+)
+TRAILING_GROUP_RE = re.compile(
+    r"-(yts|yify|rarbg|evo|fgt|ntb|galaxyrg|psa|qxr|tigole|amzn|nf|dsnp|hmax|web|hdrip)\b.*$",
+    re.I,
+)
+EMOJI_RE = re.compile(
+    r"[\U0001F300-\U0001FAFF\U00002600-\U000027BF\uFE0F\u200D]+",
+    re.UNICODE,
+)
+
 NOISE_RE = re.compile(
-    r"\b(2160p|1080p|720p|480p|4k|uhd|web-?dl|webrip|bluray|brrip|hdrip|remux|"
-    r"hevc|x265|x264|h264|h265|av1|10bit|hdr|hdr10|dv|dolby|atmos|aac|ddp?5\.?1|"
-    r"dual\s*audio|multi|esub|hc|proper|repack|hindi|english|tamil|telugu|punjabi|"
-    r"malayalam|kannada|hin|eng|tam|tel)\b",
+    r"\b(2160p|1080p|720p|480p|4k|uhd|web-?dl|webrip|bluray|brrip|hdrip|remux|dvdrip|hdcam|camrip|predvd|"
+    r"hevc|x265|x264|h264|h265|av1|10bit|hdr|hdr10|dv|dolby|atmos|aac|ddp?5\.?1|ac3|dts|"
+    r"dual\s*audio|multi\s*audio|multi|esub|msub|hc|proper|repack|uncut|extended|unrated|dubbed|"
+    r"hindi|english|tamil|telugu|punjabi|malayalam|kannada|hin|eng|tam|tel|org|hq)\b",
     re.I,
 )
 
@@ -62,9 +86,18 @@ class ParsedMedia:
 def parse_filename(file_name: str) -> ParsedMedia:
     """Extract clean title, media_type, season/episode, quality, languages, and codec."""
     stem = EXT_RE.sub("", file_name.strip())
+    # Strip emojis, URLs, @usernames, site tokens, trailing groups, leading brackets
+    cleaned = EMOJI_RE.sub(" ", stem)
+    cleaned = URL_RE.sub(" ", cleaned)
+    cleaned = USERNAME_RE.sub(" ", cleaned)
+    cleaned = LEADING_BRACKETS_RE.sub("", cleaned)
+    cleaned = SITE_JUNK_RE.sub(" ", cleaned)
+    cleaned = TRAILING_GROUP_RE.sub("", cleaned)
+
     # Normalize separators
-    normalized = re.sub(r"[\._]+", " ", stem)
-    normalized = re.sub(r"[\[\]\(\)]", " ", normalized)
+    normalized = re.sub(r"[\._]+", " ", cleaned)
+    normalized = re.sub(r"[\[\]\(\)【】]", " ", normalized)
+    normalized = re.sub(r"\s+", " ", normalized).strip()
 
     # Quality
     quality = "1080p"
@@ -106,13 +139,13 @@ def parse_filename(file_name: str) -> ParsedMedia:
         year = int(year_match.group(1))
         cut_index = min(cut_index, year_match.start())
 
-    # Also cut before first quality/release token if earlier
+    # Cut before first quality/release token if earlier
     noise_match = NOISE_RE.search(normalized)
-    if noise_match:
+    if noise_match and noise_match.start() > 0:
         cut_index = min(cut_index, noise_match.start())
 
-    raw_title = normalized[:cut_index].strip(" -_:,")
-    title = re.sub(r"\s+", " ", raw_title).strip() or stem
+    raw_title = normalized[:cut_index].strip(" -_:,|")
+    title = re.sub(r"\s+", " ", raw_title).strip() or normalized or stem
 
     return ParsedMedia(
         title=title,

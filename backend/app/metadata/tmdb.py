@@ -1,10 +1,10 @@
-"""TMDb API v3 client for metadata grouping with offline deterministic fallback."""
+"""TMDb API v3 client with 4-step fallback ladder and poster-preferring candidate selection."""
 
 from __future__ import annotations
 
 import hashlib
 import logging
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import aiohttp
 
@@ -22,7 +22,6 @@ class TMDbClient:
     def _synthetic_id(title: str, year: Optional[int], media_type: str) -> int:
         key = f"{media_type}:{title.lower().strip()}:{year or ''}".encode("utf-8")
         digest = int(hashlib.sha256(key).hexdigest()[:8], 16)
-        # Keep synthetic IDs in a high positive range (900_000_000+) to avoid colliding with real TMDb IDs
         return 900_000_000 + (digest % 99_999_999)
 
     def _fallback_metadata(
@@ -49,6 +48,33 @@ class TMDbClient:
             "similar_tmdb_ids": [],
         }
 
+    @staticmethod
+    def _pick_best_candidate(results: List[Dict[str, Any]], default_type: str) -> Optional[Tuple[int, str]]:
+        """Prefer candidates with a non-empty poster_path and valid movie/tv media_type."""
+        valid = []
+        for item in results:
+            mtype = item.get("media_type") or default_type
+            if mtype not in ("movie", "tv"):
+                continue
+            valid.append((item, mtype))
+        if not valid:
+            return None
+        # Prefer first candidate with a poster_path
+        for item, mtype in valid:
+            if item.get("poster_path"):
+                return int(item["id"]), mtype
+        return int(valid[0][0]["id"]), valid[0][1]
+
+    async def _search_step(
+        self, session: aiohttp.ClientSession, endpoint: str, params: Dict[str, Any], default_type: str
+    ) -> Optional[Tuple[int, str]]:
+        url = f"{self.base_url}/{endpoint}"
+        async with session.get(url, params=params) as resp:
+            if resp.status != 200:
+                return None
+            data = await resp.json()
+            return self._pick_best_candidate(data.get("results") or [], default_type)
+
     async def resolve_title(
         self,
         title: str,
@@ -61,29 +87,55 @@ class TMDbClient:
 
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as session:
-                tmdb_id = tmdb_id_override
-                if tmdb_id is None:
-                    search_url = f"{self.base_url}/search/{media_type}"
-                    params: Dict[str, Any] = {"api_key": self.api_key, "query": title}
-                    if year:
-                        params["year" if media_type == "movie" else "first_air_date_year"] = year
-                    async with session.get(search_url, params=params) as resp:
-                        if resp.status != 200:
-                            return self._fallback_metadata(title, year, media_type)
-                        data = await resp.json()
-                        results = data.get("results") or []
-                        if not results:
-                            return self._fallback_metadata(title, year, media_type)
-                        tmdb_id = int(results[0]["id"])
+                resolved_id = tmdb_id_override
+                resolved_type = media_type
 
-                detail_url = f"{self.base_url}/{media_type}/{tmdb_id}"
+                if resolved_id is None:
+                    # Step 1: /search/{media_type} with query + year
+                    if year:
+                        params = {"api_key": self.api_key, "query": title}
+                        params["year" if media_type == "movie" else "first_air_date_year"] = year
+                        hit = await self._search_step(session, f"search/{media_type}", params, media_type)
+                        if hit:
+                            resolved_id, resolved_type = hit
+
+                    # Step 2: /search/{media_type} with query ONLY (handles Dec/Jan year mismatch)
+                    if resolved_id is None:
+                        hit = await self._search_step(
+                            session, f"search/{media_type}", {"api_key": self.api_key, "query": title}, media_type
+                        )
+                        if hit:
+                            resolved_id, resolved_type = hit
+
+                    # Step 3: /search/multi with query (catches movie vs TV misdetection)
+                    if resolved_id is None:
+                        hit = await self._search_step(
+                            session, "search/multi", {"api_key": self.api_key, "query": title}, media_type
+                        )
+                        if hit:
+                            resolved_id, resolved_type = hit
+
+                    # Step 4: Drop trailing extra word if query has >3 words
+                    words = title.split()
+                    if resolved_id is None and len(words) > 3:
+                        trimmed = " ".join(words[:-1])
+                        hit = await self._search_step(
+                            session, "search/multi", {"api_key": self.api_key, "query": trimmed}, media_type
+                        )
+                        if hit:
+                            resolved_id, resolved_type = hit
+
+                if resolved_id is None:
+                    return self._fallback_metadata(title, year, media_type)
+
+                detail_url = f"{self.base_url}/{resolved_type}/{resolved_id}"
                 params = {
                     "api_key": self.api_key,
                     "append_to_response": "credits,videos,similar",
                 }
                 async with session.get(detail_url, params=params) as resp:
                     if resp.status != 200:
-                        return self._fallback_metadata(title, year, media_type, tmdb_id)
+                        return self._fallback_metadata(title, year, resolved_type, resolved_id)
                     d = await resp.json()
 
                 trailer_key = ""
@@ -106,7 +158,7 @@ class TMDbClient:
 
                 return {
                     "tmdb_id": int(d["id"]),
-                    "media_type": media_type,
+                    "media_type": resolved_type,
                     "title": d.get("title") or d.get("name") or title,
                     "original_title": d.get("original_title") or d.get("original_name") or title,
                     "overview": d.get("overview") or "",

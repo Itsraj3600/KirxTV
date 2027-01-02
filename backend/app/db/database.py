@@ -31,7 +31,19 @@ class Database:
         await self._apply_pragmas(conn)
         await self._run_migrations(conn)
         self._conn = conn
+        await self._ensure_fts_synced()
         return conn
+
+    async def _ensure_fts_synced(self) -> None:
+        """Auto-rebuild media_fts on startup if out of sync with titles."""
+        cur_t = await self.conn.execute("SELECT COUNT(*) FROM titles;")
+        t_count = (await cur_t.fetchone())[0]
+        cur_f = await self.conn.execute("SELECT COUNT(*) FROM media_fts;")
+        f_count = (await cur_f.fetchone())[0]
+        if t_count != f_count:
+            cur_ids = await self.conn.execute("SELECT tmdb_id FROM titles;")
+            for r in await cur_ids.fetchall():
+                await self.rebuild_fts_for_title(int(r["tmdb_id"]))
 
     async def _apply_pragmas(self, conn: aiosqlite.Connection) -> None:
         # Must set auto_vacuum before creating tables on a fresh DB
