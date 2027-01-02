@@ -248,6 +248,18 @@ CREATE TABLE IF NOT EXISTS app_releases (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- Resumable 50,000+ file Telegram channel indexer checkpoints
+CREATE TABLE IF NOT EXISTS indexer_state (
+    chat_id INTEGER PRIMARY KEY,
+    last_message_id INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'idle' CHECK (status IN ('idle', 'running', 'completed', 'paused', 'error')),
+    indexed_count INTEGER NOT NULL DEFAULT 0,
+    duplicate_count INTEGER NOT NULL DEFAULT 0,
+    skipped_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Seed default country plan prices (CA=CAD cents, IN=INR paise, DEFAULT=USD cents)
 INSERT OR IGNORE INTO plan_prices (plan_id, country_code, currency, amount_minor)
 SELECT id, 'CA', 'CAD', 500 FROM plans WHERE code = 'mobile';

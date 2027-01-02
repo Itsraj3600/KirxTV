@@ -87,9 +87,10 @@
       <div class="card">
         <h2>Index Telegram Channels</h2>
         <div class="row">
-          <input id="idxStart" type="number" value="1" style="width:110px" placeholder="Start ID" />
-          <input id="idxEnd" type="number" value="400" style="width:110px" placeholder="End ID" />
-          <button onclick="triggerIndex()">Start Indexing</button>
+          <input id="idxStart" type="number" value="" style="width:120px" placeholder="Auto Resume" />
+          <input id="idxEnd" type="number" value="100000" style="width:120px" placeholder="End ID" />
+          <button onclick="triggerIndex()">Start / Resume Indexing</button>
+          <button class="secondary" onclick="stopIndex()">Pause</button>
           <button class="secondary" onclick="resyncMetadata()">Fix Missing Posters &amp; Names</button>
         </div>
         <div id="indexOut" class="msg"></div>
@@ -194,22 +195,48 @@
       refreshAll();
     }
 
+    let idxPollTimer = null;
+    async function pollIndexStatus() {
+      const out = document.getElementById('indexOut');
+      const r = await fetch(base() + '/api/admin/index/status', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      const summary = (d.channels || []).map(c =>
+        `${c.chat_id}: [${c.status}] msg #${c.last_message_id} (+${c.indexed_count} indexed, ${c.duplicate_count} dup)`
+      ).join(' | ');
+      out.textContent = (d.running ? 'RUNNING — ' : 'IDLE — ') + (summary || 'No scans yet.');
+      if (!d.running && idxPollTimer) {
+        clearInterval(idxPollTimer);
+        idxPollTimer = null;
+        refreshAll();
+      }
+    }
+
     async function triggerIndex() {
       const out = document.getElementById('indexOut');
-      out.textContent = 'Scanning Telegram channels... please wait.';
+      out.textContent = 'Starting background resumable indexer...';
+      const startVal = document.getElementById('idxStart').value.trim();
+      const body = { end_id: Number(document.getElementById('idxEnd').value) || 100000 };
+      if (startVal) body.start_id = Number(startVal);
       const r = await fetch(base() + '/api/admin/index/trigger', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          start_id: Number(document.getElementById('idxStart').value) || 1,
-          end_id: Number(document.getElementById('idxEnd').value) || 400
-        })
+        body: JSON.stringify(body)
       });
       const d = await r.json();
       if (!r.ok) { out.textContent = d.detail || 'Indexing failed'; return; }
-      const summary = (d.channels || []).map(c => `${c.chat_id}: +${c.indexed} indexed (${c.duplicates} dup)`).join(' | ');
-      out.textContent = summary || 'Done!';
-      refreshAll();
+      pollIndexStatus();
+      if (!idxPollTimer) idxPollTimer = setInterval(pollIndexStatus, 3000);
+    }
+
+    async function stopIndex() {
+      await fetch(base() + '/api/admin/index/stop', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      pollIndexStatus();
     }
 
     async function uploadRelease() {

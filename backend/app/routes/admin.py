@@ -326,8 +326,8 @@ async def admin_upload_release(
 
 
 class TriggerIndexRequest(BaseModel):
-    start_id: int = Field(default=1, ge=1)
-    end_id: int = Field(default=400, ge=1)
+    start_id: Optional[int] = Field(default=None, ge=1)
+    end_id: int = Field(default=100000, ge=1)
 
 
 @router.post("/index/trigger")
@@ -342,13 +342,31 @@ async def admin_trigger_channel_index(
         raise HTTPException(status_code=503, detail="Telegram ByteStreamer is not active")
     client = next(iter(tg.clients.values()))
     channels = request.app.state.settings.index_channel_list
-    results = []
-    for cid in channels:
-        res = await indexer.index_telegram_channel(
-            client, cid, start_id=body.start_id, end_id=body.end_id
-        )
-        results.append(res)
-    return {"channels": results}
+    started = indexer.start_background_index(
+        client, channels, start_id=body.start_id, end_id=body.end_id
+    )
+    return {
+        "status": "started" if started else "already_running",
+        "channels": channels,
+        "end_id": body.end_id,
+    }
+
+
+@router.get("/index/status")
+async def admin_index_status(
+    _admin: AuthContext = Depends(require_admin),
+    indexer: MediaIndexer = Depends(get_indexer),
+):
+    return await indexer.get_status()
+
+
+@router.post("/index/stop")
+async def admin_index_stop(
+    _admin: AuthContext = Depends(require_admin),
+    indexer: MediaIndexer = Depends(get_indexer),
+):
+    indexer.request_stop()
+    return {"status": "stop_requested"}
 
 
 @router.post("/resync-metadata")

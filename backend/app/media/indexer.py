@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass
@@ -32,6 +33,15 @@ class MediaIndexer:
     def __init__(self, db: Database, tmdb: TMDbClient) -> None:
         self.db = db
         self.tmdb = tmdb
+        self._bg_task: Optional[asyncio.Task] = None
+        self._stop_requested: bool = False
+
+    @property
+    def is_running(self) -> bool:
+        return self._bg_task is not None and not self._bg_task.done()
+
+    def request_stop(self) -> None:
+        self._stop_requested = True
 
     async def index_item(self, item: RawMediaItem) -> Dict[str, Any]:
         """Parse filename, resolve TMDb title, insert/deduplicate media_file, and update FTS5."""
@@ -153,40 +163,140 @@ class MediaIndexer:
                 duplicates += 1
         return {"indexed": indexed, "duplicates": duplicates}
 
+    async def _save_checkpoint(
+        self,
+        chat_id: int,
+        last_message_id: int,
+        status: str,
+        indexed_delta: int = 0,
+        dup_delta: int = 0,
+        skip_delta: int = 0,
+        last_error: str = "",
+    ) -> None:
+        await self.db.conn.execute(
+            """
+            INSERT INTO indexer_state (
+                chat_id, last_message_id, status, indexed_count, duplicate_count, skipped_count, last_error, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+            ON CONFLICT(chat_id) DO UPDATE SET
+                last_message_id = MAX(indexer_state.last_message_id, excluded.last_message_id),
+                status = excluded.status,
+                indexed_count = indexer_state.indexed_count + ?,
+                duplicate_count = indexer_state.duplicate_count + ?,
+                skipped_count = indexer_state.skipped_count + ?,
+                last_error = excluded.last_error,
+                updated_at = datetime('now');
+            """,
+            (
+                chat_id,
+                last_message_id,
+                status,
+                indexed_delta,
+                dup_delta,
+                skip_delta,
+                last_error,
+                indexed_delta,
+                dup_delta,
+                skip_delta,
+            ),
+        )
+        await self.db.conn.commit()
+
+    async def get_status(self) -> Dict[str, Any]:
+        cur = await self.db.conn.execute(
+            "SELECT * FROM indexer_state ORDER BY updated_at DESC;"
+        )
+        return {
+            "running": self.is_running,
+            "channels": [dict(r) for r in await cur.fetchall()],
+        }
+
     async def index_telegram_channel(
         self,
         client: Any,
         chat_id: int,
-        start_id: int = 1,
-        end_id: int = 400,
-    ) -> Dict[str, int]:
-        """Scan a Telegram channel in 200-message batches (bot-compatible via get_messages)."""
+        start_id: Optional[int] = None,
+        end_id: int = 100000,
+        max_empty_batches: int = 10,
+    ) -> Dict[str, Any]:
+        """Resumable 50,000+ file channel scanner with FloodWait backoff & per-batch checkpoints."""
+        if start_id is None:
+            cur = await self.db.conn.execute(
+                "SELECT last_message_id FROM indexer_state WHERE chat_id = ?;", (chat_id,)
+            )
+            row = await cur.fetchone()
+            start_id = (int(row["last_message_id"]) + 1) if row else 1
+
         indexed = 0
         duplicates = 0
         skipped = 0
+        empty_batches = 0
         batch_size = 200
+        last_seen_id = start_id - 1
+
+        await self._save_checkpoint(chat_id, last_seen_id, "running")
+
         for chunk_start in range(start_id, end_id + 1, batch_size):
+            if self._stop_requested:
+                await self._save_checkpoint(chat_id, last_seen_id, "paused")
+                return {
+                    "chat_id": chat_id,
+                    "status": "paused",
+                    "last_message_id": last_seen_id,
+                    "indexed": indexed,
+                    "duplicates": duplicates,
+                    "skipped": skipped,
+                }
+
             ids = list(range(chunk_start, min(chunk_start + batch_size, end_id + 1)))
-            try:
-                messages = await client.get_messages(chat_id, ids)
-            except Exception as exc:
-                logger.warning("Channel %s batch %d-%d failed: %s", chat_id, ids[0], ids[-1], exc)
+            messages = None
+            for attempt in range(3):
+                try:
+                    messages = await client.get_messages(chat_id, ids)
+                    break
+                except Exception as exc:
+                    wait_sec = getattr(exc, "value", None)
+                    if isinstance(wait_sec, (int, float)) and attempt < 2:
+                        logger.warning("FloodWait %ss on channel %s; sleeping...", wait_sec, chat_id)
+                        await asyncio.sleep(min(float(wait_sec) + 1.0, 60.0))
+                        continue
+                    logger.warning("Channel %s batch %d-%d failed: %s", chat_id, ids[0], ids[-1], exc)
+                    await self._save_checkpoint(chat_id, last_seen_id, "error", last_error=str(exc))
+                    break
+
+            if messages is None:
                 continue
             if not isinstance(messages, list):
                 messages = [messages]
-            for msg in messages:
-                if msg is None or getattr(msg, "empty", False):
-                    continue
+
+            non_empty = [m for m in messages if m is not None and not getattr(m, "empty", False)]
+            if not non_empty:
+                empty_batches += 1
+                if empty_batches >= max_empty_batches:
+                    break
+                continue
+
+            empty_batches = 0
+            b_idx = 0
+            b_dup = 0
+            b_skip = 0
+
+            for msg in non_empty:
+                last_seen_id = max(last_seen_id, int(msg.id))
                 media = getattr(msg, "video", None) or getattr(msg, "document", None)
                 if media is None:
-                    skipped += 1
+                    b_skip += 1
                     continue
                 mime = getattr(media, "mime_type", "") or ""
                 fname = getattr(media, "file_name", "") or getattr(msg, "caption", "") or ""
                 if not fname:
+                    b_skip += 1
                     continue
-                if not (mime.startswith("video/") or any(fname.lower().endswith(ext) for ext in (".mkv", ".mp4", ".avi", ".mov", ".webm"))):
-                    skipped += 1
+                if not (
+                    mime.startswith("video/")
+                    or any(fname.lower().endswith(ext) for ext in (".mkv", ".mp4", ".avi", ".mov", ".webm"))
+                ):
+                    b_skip += 1
                     continue
                 res = await self.index_item(
                     RawMediaItem(
@@ -200,7 +310,47 @@ class MediaIndexer:
                     )
                 )
                 if res["status"] == "indexed":
-                    indexed += 1
+                    b_idx += 1
                 else:
-                    duplicates += 1
-        return {"chat_id": chat_id, "indexed": indexed, "duplicates": duplicates, "skipped": skipped}
+                    b_dup += 1
+
+            indexed += b_idx
+            duplicates += b_dup
+            skipped += b_skip
+            await self._save_checkpoint(
+                chat_id, last_seen_id, "running", b_idx, b_dup, b_skip
+            )
+            await asyncio.sleep(0.05)  # Yield to event loop so streaming stays responsive
+
+        await self._save_checkpoint(chat_id, last_seen_id, "completed")
+        return {
+            "chat_id": chat_id,
+            "status": "completed",
+            "last_message_id": last_seen_id,
+            "indexed": indexed,
+            "duplicates": duplicates,
+            "skipped": skipped,
+        }
+
+    def start_background_index(
+        self,
+        client: Any,
+        channels: List[int],
+        start_id: Optional[int] = None,
+        end_id: int = 100000,
+    ) -> bool:
+        """Start resumable indexing in the background so HTTP requests never time out."""
+        if self.is_running:
+            return False
+        self._stop_requested = False
+
+        async def _runner() -> None:
+            for cid in channels:
+                if self._stop_requested:
+                    break
+                await self.index_telegram_channel(
+                    client, cid, start_id=start_id, end_id=end_id
+                )
+
+        self._bg_task = asyncio.create_task(_runner())
+        return True
