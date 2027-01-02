@@ -24,6 +24,7 @@ import {
   TitleDetail,
   TitleItem
 } from "./api";
+import { DESKTOP_VERSION_CODE, DESKTOP_VERSION_NAME } from "./version";
 
 type Tab = "home" | "search" | "upcoming" | "plans" | "settings";
 
@@ -40,6 +41,63 @@ export default function App() {
   const [pureBlack, setPureBlack] = useState(localStorage.getItem("kirxtv_pure_black") === "1");
   const [tab, setTab] = useState<Tab>("home");
   const [selectedTmdbId, setSelectedTmdbId] = useState<number | null>(null);
+  const [forcedUpdate, setForcedUpdate] = useState<{
+    version_name: string;
+    apk_url: string;
+    sha256: string;
+    changelog: string;
+  } | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [updateErr, setUpdateErr] = useState("");
+
+  useEffect(() => {
+    apiFetch<{ force_update: boolean; latest: any }>(
+      `/api/updates?platform=desktop&current_version_code=${DESKTOP_VERSION_CODE}`
+    )
+      .then((res) => {
+        if (res.force_update && res.latest) setForcedUpdate(res.latest);
+      })
+      .catch(() => {});
+  }, []);
+
+  if (forcedUpdate) {
+    const fullUrl = forcedUpdate.apk_url.startsWith("http")
+      ? forcedUpdate.apk_url
+      : `${getApiBase()}${forcedUpdate.apk_url}`;
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-canvas p-6 text-white">
+        <div className="w-full max-w-md rounded-2xl border border-accent/60 bg-card p-8">
+          <h1 className="font-display text-2xl font-bold text-accent">Update Required</h1>
+          <p className="mt-2 text-sm font-semibold">
+            KirxTV PC v{DESKTOP_VERSION_NAME} → v{forcedUpdate.version_name}
+          </p>
+          {forcedUpdate.changelog && (
+            <p className="mt-3 text-sm text-white/70">{forcedUpdate.changelog}</p>
+          )}
+          {updateErr && <p className="mt-3 text-xs text-warn">{updateErr}</p>}
+          <button
+            disabled={updating}
+            onClick={async () => {
+              setUpdating(true);
+              setUpdateErr("");
+              try {
+                await invoke("download_and_install_update", {
+                  url: fullUrl,
+                  expectedSha256: forcedUpdate.sha256
+                });
+              } catch (e: any) {
+                setUpdateErr(String(e));
+                setUpdating(false);
+              }
+            }}
+            className="mt-6 w-full rounded-lg bg-accent py-3 text-sm font-bold text-white hover:opacity-90 disabled:opacity-50"
+          >
+            {updating ? "Downloading & Verifying..." : `Download & Install v${forcedUpdate.version_name}`}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // Active player state
   const [playing, setPlaying] = useState<{
@@ -104,6 +162,9 @@ export default function App() {
             </button>
           ))}
         </nav>
+        <div className="mb-2 text-center text-[11px] text-white/40">
+          KirxTV PC v{DESKTOP_VERSION_NAME}
+        </div>
         <button
           onClick={() => {
             localStorage.removeItem("kirxtv_access_token");

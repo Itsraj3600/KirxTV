@@ -242,6 +242,7 @@ CREATE TABLE IF NOT EXISTS app_releases (
     version_name TEXT NOT NULL,
     apk_url TEXT NOT NULL,
     sha256 TEXT NOT NULL,
+    file_size_bytes INTEGER NOT NULL DEFAULT 0,
     min_supported_code INTEGER NOT NULL DEFAULT 1,
     changelog TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))

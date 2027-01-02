@@ -28,6 +28,7 @@ import com.kirxtv.app.ui.downloads.DownloadsScreen
 import com.kirxtv.app.ui.home.HomeScreen
 import com.kirxtv.app.ui.search.ComingSoonScreen
 import com.kirxtv.app.ui.search.SearchAndRequestScreen
+import com.kirxtv.core.design.components.ForcedUpdateOverlay
 import com.kirxtv.core.design.theme.KirxColors
 import com.kirxtv.core.design.theme.KirxSpacing
 import com.kirxtv.core.network.api.KirxApi
@@ -61,6 +62,31 @@ fun KirxApp(
     var activeTab by remember { mutableStateOf(MainTab.Home) }
     var showPlansOverlay by remember { mutableStateOf(false) }
     var selectedTitleId by remember { mutableStateOf<Int?>(null) }
+    var forcedRelease by remember { mutableStateOf<AppReleaseDto?>(null) }
+
+    // Startup mandatory forced-update check (before Login/Home)
+    LaunchedEffect(Unit) {
+        runCatching {
+            val upd = api.checkUpdates("android_mobile", BuildConfig.VERSION_CODE)
+            if (upd.forceUpdate && upd.latest != null) {
+                forcedRelease = upd.latest
+            }
+        }
+    }
+
+    forcedRelease?.let { rel ->
+        val fullUrl = if (rel.apkUrl.startsWith("http")) rel.apkUrl
+        else "${baseUrl.trimEnd('/')}${rel.apkUrl}"
+        ForcedUpdateOverlay(
+            appName = "KirxTV Mobile",
+            currentVersionName = BuildConfig.VERSION_NAME,
+            newVersionName = rel.versionName,
+            changelog = rel.changelog,
+            downloadUrl = fullUrl,
+            expectedSha256 = rel.sha256
+        )
+        return
+    }
 
     // Sync authoritative server UTC time on app launch for anti-clock-rollback guard
     LaunchedEffect(isAuthenticated) {
@@ -270,6 +296,11 @@ fun KirxApp(
                     verticalArrangement = Arrangement.spacedBy(KirxSpacing.Medium)
                 ) {
                     Text("Settings", style = MaterialTheme.typography.headlineLarge)
+                    Text(
+                        "KirxTV Mobile v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = KirxColors.TextSecondary
+                    )
 
                     Surface(
                         color = KirxColors.SurfaceCard,

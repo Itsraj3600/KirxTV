@@ -1,0 +1,20 @@
+{
+  "android_mobile": {
+    "version_name": "1.1.0",
+    "version_code": 2,
+    "min_supported_code": 2,
+    "changelog": "Cinematic AMOLED UI overhaul, inline portrait-to-fullscreen Media3 player with live Ends At clock, improved search, and forced auto-updater."
+  },
+  "android_tv": {
+    "version_name": "1.0.0",
+    "version_code": 1,
+    "min_supported_code": 1,
+    "changelog": "Initial KirxTV Android TV / Fire TV release with QR + 6-digit login, D-pad AMOLED rails, and forced auto-updater."
+  },
+  "desktop": {
+    "version_name": "1.0.0",
+    "version_code": 1,
+    "min_supported_code": 1,
+    "changelog": "Initial KirxTV Windows PC release with Win32 anti-capture protection, keyboard video player, and forced auto-updater."
+  }
+}

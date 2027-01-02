@@ -96,6 +96,25 @@
       </div>
 
       <div class="card">
+        <h2>Upload New App Release</h2>
+        <div class="row">
+          <select id="relPlat">
+            <option value="android_mobile">Android Mobile (.apk)</option>
+            <option value="android_tv">Android TV (.apk)</option>
+            <option value="desktop">Windows PC (.exe)</option>
+          </select>
+          <input id="relVerName" placeholder="Version (e.g. 1.1.0)" style="width:150px" />
+          <input id="relVerCode" type="number" placeholder="Code (e.g. 2)" style="width:120px" />
+          <input id="relFile" type="file" />
+        </div>
+        <div class="row">
+          <input id="relChangelog" placeholder="Changelog notes..." style="flex:1;min-width:240px" />
+          <button onclick="uploadRelease()">Upload &amp; Force Update</button>
+        </div>
+        <div id="relOut" class="msg"></div>
+      </div>
+
+      <div class="card">
         <h2>Generate Voucher Key</h2>
         <div class="row">
           <select id="vPlan"><option value="mobile">Mobile</option><option value="pro_family">Pro Family</option></select>
@@ -191,6 +210,28 @@
       const summary = (d.channels || []).map(c => `${c.chat_id}: +${c.indexed} indexed (${c.duplicates} dup)`).join(' | ');
       out.textContent = summary || 'Done!';
       refreshAll();
+    }
+
+    async function uploadRelease() {
+      const out = document.getElementById('relOut');
+      const fileInput = document.getElementById('relFile');
+      if (!fileInput.files.length) { out.textContent = 'Select an .apk or .exe file first.'; return; }
+      out.textContent = 'Uploading binary and computing SHA-256...';
+      const fd = new FormData();
+      fd.append('platform', document.getElementById('relPlat').value);
+      fd.append('version_name', document.getElementById('relVerName').value.trim());
+      fd.append('version_code', document.getElementById('relVerCode').value.trim());
+      fd.append('changelog', document.getElementById('relChangelog').value.trim());
+      fd.append('file', fileInput.files[0]);
+      const r = await fetch(base() + '/api/admin/releases/upload', {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + token },
+        body: fd
+      });
+      const d = await r.json();
+      out.textContent = r.ok
+        ? `Published ${d.platform} v${d.version_name} (code ${d.version_code}) — SHA256: ${d.sha256.slice(0, 12)}...`
+        : (d.detail || 'Upload failed');
     }
 
     async function createVoucher() {

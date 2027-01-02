@@ -60,6 +60,13 @@ class Database:
     async def _run_migrations(self, conn: aiosqlite.Connection) -> None:
         schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
         await conn.executescript(schema_sql)
+        # Idempotent column migration for existing databases
+        cur = await conn.execute("PRAGMA table_info(app_releases);")
+        cols = {r["name"] for r in await cur.fetchall()}
+        if "file_size_bytes" not in cols:
+            await conn.execute(
+                "ALTER TABLE app_releases ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0;"
+            )
         await conn.commit()
 
     @property

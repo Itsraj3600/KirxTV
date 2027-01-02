@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # SQLite (<= 1 GB hard cap: 230,000 * 4 KB ~= 920 MB)
     db_path: str = Field(default="./data/kirxtv.db")
     db_max_page_count: int = Field(default=230000, ge=1000, le=250000)
+    releases_dir: str = Field(default="./data/releases")
 
     # Security
     jwt_secret: str = Field(default="dev-only-jwt-secret-please-change-in-prod-32ch")

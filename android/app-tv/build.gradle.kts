@@ -1,8 +1,15 @@
+import groovy.json.JsonSlurper
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
+
+val versionsJson = JsonSlurper().parse(rootProject.file("../versions.json")) as Map<*, *>
+val tvVer = versionsJson["android_tv"] as Map<*, *>
+val tvVersionCode = (tvVer["version_code"] as Number).toInt()
+val tvVersionName = tvVer["version_name"].toString()
 
 android {
     namespace = "com.kirxtv.tv"
@@ -12,8 +19,8 @@ android {
         applicationId = "com.kirxtv.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER") ?: "0"}-tv"
+        versionCode = tvVersionCode
+        versionName = tvVersionName
         val apiBaseUrl = System.getenv("API_BASE_URL")?.takeIf { it.isNotBlank() } ?: "https://tv.kirxt.xyz"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }

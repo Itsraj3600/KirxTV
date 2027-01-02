@@ -23,6 +23,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.kirxtv.core.design.components.ForcedUpdateOverlay
 import com.kirxtv.core.design.theme.KirxColors
 import com.kirxtv.core.design.theme.KirxSpacing
 import com.kirxtv.core.design.theme.KirxTheme
@@ -55,6 +56,7 @@ private fun TvAppRoot(api: KirxApi, baseUrl: String, tokenStore: TokenStore) {
     var loggedIn by remember { mutableStateOf(!tokenStore.accessToken.isNullOrBlank()) }
     var home by remember { mutableStateOf<HomeResponse?>(null) }
     var updateInfo by remember { mutableStateOf<AppReleaseDto?>(null) }
+    var forceUpdate by remember { mutableStateOf(false) }
 
     var playingTitle by remember { mutableStateOf<String?>(null) }
     var playingUrl by remember { mutableStateOf<String?>(null) }
@@ -65,7 +67,23 @@ private fun TvAppRoot(api: KirxApi, baseUrl: String, tokenStore: TokenStore) {
         runCatching {
             val upd = api.checkUpdates("android_tv", BuildConfig.VERSION_CODE)
             if (upd.updateAvailable) updateInfo = upd.latest
+            if (upd.forceUpdate && upd.latest != null) forceUpdate = true
         }
+    }
+
+    if (forceUpdate && updateInfo != null) {
+        val rel = updateInfo!!
+        val fullUrl = if (rel.apkUrl.startsWith("http")) rel.apkUrl
+        else "${baseUrl.trimEnd('/')}${rel.apkUrl}"
+        ForcedUpdateOverlay(
+            appName = "KirxTV TV",
+            currentVersionName = BuildConfig.VERSION_NAME,
+            newVersionName = rel.versionName,
+            changelog = rel.changelog,
+            downloadUrl = fullUrl,
+            expectedSha256 = rel.sha256
+        )
+        return
     }
 
     if (!loggedIn) {
@@ -113,7 +131,7 @@ private fun TvAppRoot(api: KirxApi, baseUrl: String, tokenStore: TokenStore) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("KirxTV", style = MaterialTheme.typography.displayLarge, color = KirxColors.Accent)
+                Text("KirxTV  v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.displayLarge, color = KirxColors.Accent)
                 updateInfo?.let { rel ->
                     Button(
                         onClick = {

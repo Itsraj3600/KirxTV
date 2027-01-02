@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from app.billing.service import BillingService
@@ -261,6 +261,68 @@ async def admin_create_release(
     )
     await db.conn.commit()
     return {"id": cur.lastrowid, "platform": body.platform, "version_code": body.version_code}
+
+
+@router.post("/releases/upload")
+async def admin_upload_release(
+    request: Request,
+    platform: Literal["android_mobile", "android_tv", "desktop"] = Form(...),
+    version_code: int = Form(..., gt=0),
+    version_name: str = Form(..., min_length=1, max_length=32),
+    min_supported_code: Optional[int] = Form(default=None),
+    changelog: str = Form(default=""),
+    file: UploadFile = File(...),
+    _admin: AuthContext = Depends(require_admin),
+    db: Database = Depends(get_db),
+):
+    """Upload .apk/.exe binary, compute SHA-256 & size, and publish forced/optional release."""
+    import hashlib
+    from pathlib import Path
+
+    raw_name = Path(file.filename or f"kirxtv-{platform}-{version_name}.bin").name
+    safe_name = "".join(c for c in raw_name if c.isalnum() or c in "._-")
+    if not safe_name:
+        safe_name = f"kirxtv-{platform}-v{version_name}.bin"
+
+    base_dir = Path(request.app.state.settings.releases_dir).resolve() / platform
+    base_dir.mkdir(parents=True, exist_ok=True)
+    dest = base_dir / safe_name
+
+    sha = hashlib.sha256()
+    total_size = 0
+    with dest.open("wb") as out:
+        while True:
+            chunk = await file.read(1024 * 1024)
+            if not chunk:
+                break
+            out.write(chunk)
+            sha.update(chunk)
+            total_size += len(chunk)
+
+    digest = sha.hexdigest()
+    eff_min_code = min_supported_code if min_supported_code is not None else version_code
+    apk_url = f"/downloads/{platform}/{safe_name}"
+
+    cur = await db.conn.execute(
+        """
+        INSERT INTO app_releases (
+            platform, version_code, version_name, apk_url, sha256,
+            file_size_bytes, min_supported_code, changelog
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+        """,
+        (platform, version_code, version_name, apk_url, digest, total_size, eff_min_code, changelog),
+    )
+    await db.conn.commit()
+    return {
+        "id": cur.lastrowid,
+        "platform": platform,
+        "version_code": version_code,
+        "version_name": version_name,
+        "apk_url": apk_url,
+        "sha256": digest,
+        "file_size_bytes": total_size,
+        "min_supported_code": eff_min_code,
+    }
 
 
 class TriggerIndexRequest(BaseModel):

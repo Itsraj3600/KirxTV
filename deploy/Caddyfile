@@ -25,11 +25,25 @@
     }
     respond @admin_blocked 403
 
-    # Backend API & Streaming (flush_interval -1 for zero-buffering HTTP 206 streaming)
+    # Backend API, Streaming & Self-Hosted Binary Downloads
     handle /api/* {
         reverse_proxy kirxtv-backend:8000 {
             flush_interval -1
         }
+    }
+    handle /downloads/* {
+        reverse_proxy kirxtv-backend:8000 {
+            flush_interval -1
+        }
+    }
+    handle /android {
+        reverse_proxy kirxtv-backend:8000
+    }
+    handle /tv {
+        reverse_proxy kirxtv-backend:8000
+    }
+    handle /pc {
+        reverse_proxy kirxtv-backend:8000
     }
     handle /health {
         reverse_proxy kirxtv-backend:8000

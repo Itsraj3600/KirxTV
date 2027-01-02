@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KirxTV — Private AMOLED Media Experience</title>
+  <title>KirxTV — Pure AMOLED Private Cinema</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
   <style>
     :root {
@@ -13,78 +13,185 @@
       --elevated: #1E1E28;
       --accent: #E50914;
       --success: #22C55E;
+      --warn: #F59E0B;
       --border: rgba(255, 255, 255, 0.08);
       --text-primary: #FFFFFF;
       --text-secondary: rgba(255, 255, 255, 0.68);
       --text-muted: rgba(255, 255, 255, 0.42);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     body {
-      background: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.16), var(--canvas) 55%);
+      background: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.16), var(--canvas) 45%);
       color: var(--text-primary);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       min-height: 100vh;
-      line-height: 1.5;
+      line-height: 1.55;
     }
-    .container { max-width: 960px; margin: 0 auto; padding: 32px 24px; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 64px; }
-    .brand { font-size: 24px; font-weight: 700; color: var(--accent); letter-spacing: -0.02em; }
-    .nav-link { color: var(--text-secondary); text-decoration: none; font-size: 14px; padding: 8px 16px; border: 1px solid var(--border); border-radius: 8px; }
-    .nav-link:hover { background: var(--elevated); color: var(--text-primary); }
-    .hero { text-align: center; padding: 48px 0; }
-    h1 { font-size: 48px; font-weight: 700; line-height: 1.1; margin-bottom: 16px; }
-    .subtitle { color: var(--text-secondary); font-size: 16px; max-width: 560px; margin: 0 auto 32px; }
-    .cta-row { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 8px 0 48px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .brand .tv { color: var(--accent); }
+    .nav { display: flex; gap: 12px; align-items: center; }
+    .nav a { color: var(--text-secondary); text-decoration: none; font-size: 14px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; }
+    .nav a:hover { color: #fff; background: var(--elevated); border-color: var(--border); }
+    .hero { text-align: center; padding: 32px 0 56px; }
+    .pill { display: inline-block; background: rgba(229,9,20,0.16); border: 1px solid rgba(229,9,20,0.45); color: #fff; font-size: 12px; font-weight: 600; padding: 4px 12px; border-radius: 999px; margin-bottom: 16px; }
+    h1 { font-size: clamp(34px, 6vw, 56px); font-weight: 800; line-height: 1.08; letter-spacing: -0.03em; margin-bottom: 16px; }
+    .subtitle { color: var(--text-secondary); font-size: 16px; max-width: 600px; margin: 0 auto 32px; }
     .btn-primary {
-      background: var(--accent); color: #fff; text-decoration: none; font-weight: 600;
-      padding: 16px 32px; border-radius: 8px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px;
+      background: var(--accent); color: #fff; text-decoration: none; font-weight: 700;
+      padding: 14px 28px; border-radius: 10px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px;
     }
-    .btn-secondary {
-      background: var(--sheet); color: var(--text-primary); text-decoration: none; font-weight: 500;
-      padding: 16px 24px; border-radius: 8px; border: 1px solid var(--border); font-size: 15px;
-    }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 64px; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 24px; }
-    .card h3 { font-size: 18px; margin-bottom: 8px; }
-    .card p { color: var(--text-secondary); font-size: 14px; }
-    footer { text-align: center; margin-top: 80px; color: var(--text-muted); font-size: 12px; }
+    .btn-primary:hover { opacity: 0.92; }
+    .section-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 56px 0 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .card h3 { font-size: 18px; font-weight: 700; }
+    .ver-badge { background: var(--elevated); border: 1px solid var(--border); color: var(--success); font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--text-secondary); font-size: 14px; }
+    .meta { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .dl-btn { margin-top: auto; text-align: center; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; padding: 12px 16px; border-radius: 10px; font-size: 14px; }
+    .dl-btn.secondary { background: var(--elevated); border: 1px solid var(--border); }
+    .code-box { background: var(--sheet); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-family: ui-monospace, monospace; font-size: 13px; color: var(--warn); }
+    footer { text-align: center; margin: 72px 0 24px; color: var(--text-muted); font-size: 12px; }
   </style>
 </head>
 <body>
   <div class="container">
     <header>
-      <div class="brand">KirxTV</div>
-      <a class="nav-link" href="/admin.html">Admin Dashboard</a>
+      <div class="brand">
+        <img src="/logo.png" alt="KirxTV" />
+        <span>Kirx<span class="tv">TV</span></span>
+      </div>
+      <nav class="nav">
+        <a href="#downloads">Downloads</a>
+        <a href="#features">Features</a>
+        <a href="#plans">Plans</a>
+        <a href="#faq">FAQ</a>
+      </nav>
     </header>
 
     <section class="hero">
-      <h1>Pure AMOLED Cinema.<br />Built for Speed.</h1>
+      <div class="pill">Private Self-Hosted Cinema · Zero Ads · Pure AMOLED</div>
+      <h1>Pure #000000 Cinema.<br />Phone, TV &amp; Desktop.</h1>
       <p class="subtitle">
-        Private self-hosted native Android player with instant FTS5 search, 4K HDR playback,
-        and AES-256 encrypted offline downloads.
+        Native apps engineered for instant HTTP 206 seeking, live "Ends At" playback,
+        encrypted offline downloads, and seamless cross-device sync.
       </p>
-      <div class="cta-row">
-        <a class="btn-primary" href="/releases/kirxtv-mobile-latest.apk">Download Android APK</a>
-        <a class="btn-secondary" href="/releases/kirxtv-tv-latest.apk">Android TV / Fire TV (v2)</a>
-      </div>
+      <a class="btn-primary" href="#downloads">Download KirxTV Apps ↓</a>
     </section>
 
-    <section class="grid">
+    <h2 id="downloads" class="section-title">Direct App Downloads</h2>
+    <div class="grid-3">
+      <!-- Android Mobile -->
       <div class="card">
-        <h3>True #000000 AMOLED</h3>
-        <p>8-point spatial grid with optional Ambient Light Mode powered by Android Palette.</p>
+        <div class="card-head">
+          <h3>Android Phone</h3>
+          <span id="ver-mobile" class="ver-badge">Loading...</span>
+        </div>
+        <p id="chg-mobile" class="muted">Native Jetpack Compose + Media3 player with AMOLED 8pt design &amp; encrypted offline downloads.</p>
+        <div id="meta-mobile" class="meta">Android 8.0+ · Signed APK</div>
+        <a id="btn-mobile" class="dl-btn" href="/android">Download Mobile APK</a>
       </div>
-      <div class="card">
-        <h3>Instant Seeking</h3>
-        <p>Multi-client HTTP 206 byte streaming with seamless in-player quality switching.</p>
-      </div>
-      <div class="card">
-        <h3>Encrypted Offline</h3>
-        <p>AES-256 local storage protected by Ed25519 signed licenses and anti-clock-tamper guards.</p>
-      </div>
-    </section>
 
-    <footer>KirxTV Private Deployment &middot; com.kirxtv.app</footer>
+      <!-- Android TV / Fire TV -->
+      <div class="card">
+        <div class="card-head">
+          <h3>Android TV / Fire TV</h3>
+          <span id="ver-tv" class="ver-badge">Loading...</span>
+        </div>
+        <p id="chg-tv" class="muted">D-pad native TV interface with 6-digit QR login and automatic in-app updates.</p>
+        <div class="code-box">Downloader URL: tv.kirxt.xyz/tv</div>
+        <div id="meta-tv" class="meta">1. Open Downloader · 2. Enter tv.kirxt.xyz/tv · 3. Install</div>
+        <a id="btn-tv" class="dl-btn" href="/tv">Download TV APK</a>
+      </div>
+
+      <!-- Windows PC -->
+      <div class="card">
+        <div class="card-head">
+          <h3>Windows PC</h3>
+          <span id="ver-pc" class="ver-badge">Loading...</span>
+        </div>
+        <p id="chg-pc" class="muted">Lightweight native Tauri v2 desktop app with keyboard controls and built-in capture protection.</p>
+        <div id="meta-pc" class="meta">Windows 10 / 11 (64-bit) · NSIS Installer</div>
+        <a id="btn-pc" class="dl-btn" href="/pc">Download Windows .exe</a>
+      </div>
+    </div>
+
+    <h2 id="features" class="section-title">Engineered for Pure Playback</h2>
+    <div class="grid-4">
+      <div class="card"><h3>True AMOLED + Ambient</h3><p class="muted">Pure #000000 canvas with subtle hero ambient glow and an instant Pure Black toggle.</p></div>
+      <div class="card"><h3>YouTube / Netflix Player</h3><p class="muted">Inline portrait-to-fullscreen transitions with zero rebuffer, live "Ends At" clock, and multi-quality switching.</p></div>
+      <div class="card"><h3>AES-256 Offline Vault</h3><p class="muted">Clock-tamper-proof Ed25519 licenses with monotonic elapsedRealtime verification.</p></div>
+      <div class="card"><h3>Coming Soon &amp; Requests</h3><p class="muted">Release countdowns with Remind Me alerts plus 1-tap TMDb movie requests.</p></div>
+      <div class="card"><h3>Taste-Matched Home</h3><p class="muted">Personalized For You rails and Continue Watching synced across all your devices.</p></div>
+      <div class="card"><h3>Instant TV QR Login</h3><p class="muted">Link Android TV or Fire TV in seconds with a 6-digit code from your phone.</p></div>
+      <div class="card"><h3>Forced Auto-Updates</h3><p class="muted">SHA-256 verified in-app updates keep every Phone, TV, and PC on the latest build.</p></div>
+      <div class="card"><h3>Zero-Trust Streaming</h3><p class="muted">Short-lived HMAC-SHA256 device-bound stream tokens with HTTP 206 instant seeking.</p></div>
+    </div>
+
+    <h2 id="plans" class="section-title">Plans Overview</h2>
+    <div class="grid-3">
+      <div class="card">
+        <h3>Free Tier</h3>
+        <p class="muted">Browse metadata, Coming Soon calendar, and watch unlimited trailers for free.</p>
+      </div>
+      <div class="card">
+        <h3>Mobile Plan</h3>
+        <p class="muted">1 screen · Up to 1080p · Encrypted offline downloads · Phone-only playback.</p>
+      </div>
+      <div class="card" style="border-color: rgba(229,9,20,0.45);">
+        <h3>Pro Family</h3>
+        <p class="muted">4 concurrent screens · Up to 4K HDR · Phone + Android TV + Windows PC + Casting.</p>
+      </div>
+    </div>
+
+    <h2 id="faq" class="section-title">Quick Sideloading Guide</h2>
+    <div class="card">
+      <p class="muted"><strong>Android Phone:</strong> Tap <em>Download Mobile APK</em>, open the downloaded file, and allow "Install unknown apps" for your browser when prompted.</p>
+      <p class="muted"><strong>Fire TV / Android TV:</strong> Install the free <em>Downloader</em> app from the store, type <code>tv.kirxt.xyz/tv</code>, and tap Install.</p>
+      <p class="muted"><strong>Windows PC:</strong> Run <code>KirxTV-Windows-Setup.exe</code> (if SmartScreen prompts, click <em>More info → Run anyway</em>).</p>
+    </div>
+
+    <footer>KirxTV Private Deployment · tv.kirxt.xyz · com.kirxtv.app</footer>
   </div>
+
+  <script>
+    function fmtBytes(b) {
+      if (!b) return '';
+      return (b / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+    fetch('/api/updates/all')
+      .then(r => r.json())
+      .then(data => {
+        const rels = data.releases || {};
+        const map = [
+          ['android_mobile', 'mobile', 'Android 8.0+ · Signed APK'],
+          ['android_tv', 'tv', '1. Open Downloader · 2. Enter tv.kirxt.xyz/tv · 3. Install'],
+          ['desktop', 'pc', 'Windows 10/11 (64-bit) · NSIS Installer']
+        ];
+        map.forEach(([key, id, fallbackMeta]) => {
+          const rel = rels[key];
+          const badge = document.getElementById('ver-' + id);
+          const chg = document.getElementById('chg-' + id);
+          const meta = document.getElementById('meta-' + id);
+          const btn = document.getElementById('btn-' + id);
+          if (rel) {
+            badge.textContent = 'v' + rel.version_name;
+            if (rel.changelog) chg.textContent = rel.changelog;
+            const sz = fmtBytes(rel.file_size_bytes);
+            meta.textContent = sz ? `${sz} · ${fallbackMeta}` : fallbackMeta;
+            btn.href = rel.apk_url;
+          } else {
+            badge.textContent = 'Coming Soon';
+          }
+        });
+      })
+      .catch(() => {});
+  </script>
 </body>
 </html>
